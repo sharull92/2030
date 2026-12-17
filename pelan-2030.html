@@ -219,6 +219,19 @@ label.avatar .cam{position:absolute;right:-3px;bottom:-3px;width:20px;height:20p
 .top .avatar{width:52px;height:52px;min-height:52px}
 .avatar{width:42px;height:42px;min-height:42px;flex:none;border-radius:50%;padding:0;background:var(--primary-soft);color:var(--primary);box-shadow:none;display:grid;place-items:center;font-weight:800;font-size:17px}
 .hero2{background:var(--primary);color:var(--on-primary);border-radius:22px;padding:18px;margin:0 0 14px}
+.hero2 .hbtn{background:rgba(255,255,255,.16);color:inherit;border:1px solid rgba(255,255,255,.35);min-height:30px;padding:2px 10px!important;font-size:13px;border-radius:999px;flex:none}
+.hero2 .hbtn.solid{background:#fff;color:var(--primary);border-color:#fff}
+.hero2 .balchips{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:6px;margin:0 0 12px}
+.hero2 .balchips span{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.14);border-radius:12px;padding:6px 8px;min-width:0;flex-wrap:wrap}
+.hero2 .balchips i{font-style:normal;font-size:10px;font-weight:800;padding:2px 5px;border-radius:6px;color:#fff}
+.hero2 .balchips b{font-size:14px;white-space:nowrap}
+.hero2 .balchips small{font-size:11px;opacity:.8;display:inline}
+.hero2 .balform{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 12px;background:rgba(255,255,255,.1);padding:10px;border-radius:14px}
+.hero2 .balform label{font-size:12px;color:inherit}
+.hero2 .balform input{width:100%;margin-top:2px}
+.hero2 .flowline{display:flex;justify-content:space-between;align-items:flex-end;gap:8px;border-top:1px solid rgba(255,255,255,.25);padding-top:10px;margin:0 0 8px;flex-wrap:wrap}
+.hero2 .flowline .small{opacity:.85;min-width:0;flex:1 1 12em}
+.hero2 .flowline b{font-size:20px;white-space:nowrap}
 .hero2 small{opacity:.85;font-size:13px;display:block}
 .hero2 .bigamt{font-size:clamp(26px,9vw,34px);font-weight:800;letter-spacing:-.02em;margin:2px 0 12px;font-variant-numeric:tabular-nums;line-height:1.15}
 .hero2 .tri{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -306,7 +319,7 @@ body.locked{padding-bottom:0}
 <script>
 // @logic-start — fungsi tulen (diuji dalam tests/calc.test.mjs)
 const DEFAULTS = () => ({
-  v: 12,
+  v: 13,
   updatedAt: 0,
   settings: { name: "", targetPassive: 3000, emergencyMonths: 6, notify: false, notifyDays: 3 },
   savings: 0,
@@ -318,6 +331,7 @@ const DEFAULTS = () => ({
   deposits: [], // v6: rekod simpanan { id, kind: "emas"|"asb"|"th", dir: "in"|"out", date, amount (RM), grams?, note }
   trash: {},   // v5: item dipadam { id: { list, item, at, cardTx?, ventureId?, index? } } — disimpan 30 hari
   paid: {},
+  balances: {}, // v13: baki akaun sebenar dari statement terakhir { tng: { bal, date, at, file } }
   gold: { have: 0, target: 30, price: 0, by: "2028-12" },
   asb: { have: 0, s1: 15000, s1by: "2027-12" },       // dana kecemasan stage 1
   th:  { have: 0, target: 15000, by: "2030-12" }       // dana kecemasan stage 2 (Tabung Haji)
@@ -335,6 +349,7 @@ function normalize(d) {
     if (!Array.isArray(o[k])) o[k] = [];
   }
   if (!o.paid || typeof o.paid !== "object") o.paid = {};
+  if (!o.balances || typeof o.balances !== "object" || Array.isArray(o.balances)) o.balances = {};
   o.savings = Number(o.savings) || 0;
   o.v = Math.max(1, Number(o.v) || 1);
   // v1 → v2: tambah cap masa `updatedAt` untuk penyegerakan awan.
@@ -380,6 +395,8 @@ function normalize(d) {
     }
     o.v = 12;
   }
+  // v12 → v13: baki akaun (balances) — diisi semasa upload statement seterusnya
+  if (o.v < 13) o.v = 13;
   o.updatedAt = Number(o.updatedAt) || 0;
   return o;
 }
@@ -1285,11 +1302,12 @@ function parseStatement(lines, today = new Date()) {
   const { src, card } = stSource(textLines.join("\n"));
   const ref = stRef(textLines, today);
   const holder = stHolder(textLines);
-  const rows = []; let cur = null, openBal = null;
+  const rows = [], goRows = []; let cur = null, openBal = null, inGo = false;
   const flush = () => { if (cur && cur.amts.length && !ST_FAIL.test(cur.text)) rows.push(cur); cur = null; };
   for (const raw of lines) {
     if (!raw) { if (cur) cur.extra = 99; continue; }
-    if (/^go\+\s*transaction\b/i.test(raw)) break;                 // TNG: bahagian GO+ (dana pelaburan) tidak direkod — pindahan sudah ada di dompet
+    if (/^go\+\s*transaction\b/i.test(raw)) { flush(); inGo = true; continue; }   // TNG: bahagian GO+ tidak direkod sebagai transaksi — hanya baki GO+ diambil
+    if (inGo) { const gd = stDate(raw, ref); if (gd) { const ga = stAmounts(raw.slice(gd.len)); if (ga.length) goRows.push({ date: gd.date, bal: ga[ga.length - 1].v }); } continue; }
     const line = stLead(raw);
     const d = stDate(line, ref);
     if (d) {
@@ -1344,7 +1362,15 @@ function parseStatement(lines, today = new Date()) {
     out.push({ date: r.date, desc, amount: Math.round(r.amt.v * 100) / 100, type, bal: r.bal, transfer, bill });
   }
   const dates = out.map(r => r.date).sort();
-  return { src, card, rows: out, from: dates[0] || "", to: dates[dates.length - 1] || "" };
+  // baki penutup = baki baris terkini ikut susunan statement (lama→baru: akhir; baru→lama: awal)
+  const BI = out.filter(r => r.bal != null), last = !card && BI.length ? (fwd >= rev ? BI[BI.length - 1] : BI[0]) : null;
+  let closing = last ? { bal: Math.round(last.bal * 100) / 100, date: last.date } : null;
+  if (closing && goRows.length) {                                            // TNG: baki = dompet + GO+ (baris GO+ terkini)
+    const maxD = goRows.reduce((m, r) => r.date > m ? r.date : m, "");
+    const same = goRows.filter(r => r.date === maxD), g = fwd >= rev ? same[same.length - 1] : same[0];
+    closing = { bal: Math.round((closing.bal + g.bal) * 100) / 100, date: closing.date > maxD ? closing.date : maxD, wallet: closing.bal, go: Math.round(g.bal * 100) / 100 };
+  }
+  return { src, card, rows: out, from: dates[0] || "", to: dates[dates.length - 1] || "", closing };
 }
 const stKey = s => String(s || "").toUpperCase().replace(/[^A-Z ]+/g, " ").replace(/\b(DUITNOW|QR|POS|PURCHASE|PAYMENT|SALE|DEBIT|CREDIT|CARD|TRF|TRANSFER|IBG|FPX|SDN|BHD|THE|TO|FR|FROM)\b/g, " ").replace(/\s+/g, " ").trim().split(" ").slice(0, 3).join(" ");
 // Kategori: (1) sama dengan transaksi statement lama yang sama kedai, (2) kata kunci, (3) lalai.
@@ -1390,6 +1416,20 @@ function stRecord(it, p, cardId) {
   const r = it.row, note = r.desc;
   if (p.card) return { list: "cardTx", rec: { id: it.id, cardId, date: r.date, type: r.type === "in" ? "bayar" : r.transfer ? "pindah" : "belanja", amount: r.amount, cat: r.type === "in" ? "" : it.cat, note, mkey: stKey(r.desc), acct: p.src } };
   return { list: "tx", rec: { id: it.id, date: r.date, type: r.type, cat: it.cat, amount: r.amount, note: note + " · " + (ST_SRC[p.src] || p.src), mkey: stKey(r.desc), acct: p.src } };
+}
+// Simpan baki penutup statement akaun (hanya jika sama/lebih baru daripada yang sedia ada).
+function setBalance(S, p, file, at) {
+  if (!p || p.card || !p.closing) return false;
+  const cur = S.balances[p.src];
+  if (cur && String(cur.date) > String(p.closing.date)) return false;
+  S.balances[p.src] = { bal: p.closing.bal, date: p.closing.date, at, file, ...(p.closing.go != null ? { go: p.closing.go } : {}) };
+  return true;
+}
+function acctBalances(S) {
+  const list = Object.entries(S.balances || {}).filter(([, v]) => v && isFinite(Number(v.bal))).map(([src, v]) => ({ src, bal: Number(v.bal), date: v.date, manual: !!v.manual, go: v.go }));
+  const order = ["tng", "pbb", "mbb", "cimb"];
+  list.sort((a, b) => (order.indexOf(a.src) + 99) % 99 - (order.indexOf(b.src) + 99) % 99);
+  return { list, total: Math.round(sum(list, x => x.bal) * 100) / 100 };
 }
 // Rekod yang dicipta oleh satu upload (untuk "Padam upload"). Upload lama tiada `ids` → rekod statement akaun sama dalam julat tarikh.
 function uploadRecords(S, u) {
@@ -2497,7 +2537,7 @@ function vKad() {
   </section>` : ""}`;
 }
 
-let editRem = ""; // id komitmen/hutang yang sedang diubah
+let editRem = "", balEdit = false; // id komitmen/hutang yang sedang diubah
 function vHutang() {
   const c = calc(S), t = today();
   const debts = [...S.debts].sort((a, b) => (Number(b.rate) || 0) - (Number(a.rate) || 0));
@@ -2921,7 +2961,8 @@ function vUtama() {
   const p = PLAN_YEARS.find(x => x.y === t.getFullYear());
   const name = S.settings.name || String(sbUser ? sbUser.email : cachedUser()).split("@")[0];
   const ws = weekStatus(S, t), okN = ws.filter(w => w.ok).length;
-  const r = periodRange(S, curP);
+  const r = periodRange(S, curP), ab = acctBalances(S);
+  const fmtDs = d => new Date(d + "T00:00").toLocaleDateString(LOC(), { day: "numeric", month: "short" });
   const rest = vRingkasan().replace(/^\s*<section class="card hero">[\s\S]*?<\/section>/, "");
   return `<header class="top">
     ${avatarHTML(name, false)}
@@ -2929,12 +2970,18 @@ function vUtama() {
     <div class="small muted" style="text-align:right;flex:none;white-space:nowrap">${days.toLocaleString(LOC())} hari<br>hingga 2030</div>
   </header>
   <section class="hero2">
-    <div class="small" style="opacity:.85">Baki tunai · ${fmtYM(curP)}</div>
-    <div class="bigamt num">${RM(ys.cash)}</div>
-    <div class="small" style="opacity:.75">${fmtD(r.from)} – ${fmtD(r.to)}</div>
+    ${ab.list.length ? `<div class="row between" style="align-items:flex-start"><div class="small" style="opacity:.85">Baki dalam akaun</div><button type="button" class="hbtn" data-act="baledit">✎ Ubah</button></div>
+    <div class="bigamt num" style="margin-bottom:8px">${RM(ab.total)}</div>
+    <div class="balchips">${ab.list.map(x => `<span><i style="background:var(--${x.src})">${ST_SHORT[x.src] === "Maybank" ? "MBB" : ST_SHORT[x.src]}</i><b class="num">${RM(x.bal)}</b><small>${x.date ? fmtDs(x.date) : ""}${x.manual ? " ✎" : ""}${x.go != null && !x.manual ? " · GO+ " + RM(x.go) : ""}</small></span>`).join("")}</div>`
+    : `<div class="row between" style="align-items:flex-start"><div class="small" style="opacity:.85">Baki dalam akaun</div><button type="button" class="hbtn" data-act="baledit">✎ Isi sendiri</button></div>
+    <div class="small" style="margin:4px 0 12px">Upload statement sekali lagi untuk lihat baki sebenar setiap akaun (diambil dari baki akhir statement).</div>`}
+    ${balEdit ? `<form data-form="balances" class="balform">${ST_ORDER.map(k => `<label><span>${ST_SHORT[k]}</span><input name="${k}" type="number" inputmode="decimal" step="0.01" value="${S.balances[k] ? S.balances[k].bal : ""}" placeholder="—"></label>`).join("")}
+      <div class="row" style="grid-column:1/-1;gap:8px"><button type="button" class="hbtn" data-act="baledit">Batal</button><button class="hbtn solid">Simpan</button></div></form>` : ""}
+    <div class="flowline"><div class="small"><span>Bersih bulan ini (masuk − keluar)</span> · ${fmtYM(curP)} <span style="opacity:.75">(${fmtD(r.from)} – ${fmtD(r.to)})</span></div>
+      <b class="num">${RM(ys.cash)}</b></div>
     <div class="tri">
       <div><span>Masuk</span><b class="num">${RM(ys.income)}</b></div>
-      <div><span>Keluar</span><b class="num">${RM(ys.spent)}</b></div>
+      <div><span>Keluar</span><b class="num">${RM(ys.cashOut)}</b></div>
       <div><span>Kad belum bayar</span><b class="num">${RM(ys.cardUnpaid)}</b></div>
     </div>
     ${p ? `<div class="small" style="margin-top:10px;opacity:.85">Tahun ${p.n}/5 · <b>${p.theme}</b></div>` : ""}
@@ -3036,6 +3083,7 @@ function saveStatements() {
       S[list].push(rec); ids.push(rec.id); k++;
     }
     S.uploads.push({ id: uid(), src: f.p.src, card: !!f.p.card, cardId: f.p.card ? cardId : "", file: f.name, at: Date.now(), from: f.p.from, to: f.p.to, n: k, ids });
+    setBalance(S, f.p, f.name, Date.now());
     n += k;
   }
   UP = null; commit();
@@ -3058,7 +3106,7 @@ function vUpload() {
     ${UP.files.map((f, fi) => {
       const byDay = {}; f.items.forEach((x, i) => (byDay[x.row.date] = byDay[x.row.date] || []).push([x, i]));
       return `<section class="card">
-        <div class="ufile"><span class="atag" style="background:var(--${f.p.src})">${ST_SHORT[f.p.src]}</span><div class="grow"><b>${esc(f.name)}</b><div class="small muted">${f.p.card ? "Statement kad kredit · " : ""}${f.p.from ? fmtD(f.p.from) + " – " + fmtD(f.p.to) : ""} · ${f.items.length} baris</div></div></div>
+        <div class="ufile"><span class="atag" style="background:var(--${f.p.src})">${ST_SHORT[f.p.src]}</span><div class="grow"><b>${esc(f.name)}</b><div class="small muted">${f.p.card ? "Statement kad kredit · " : ""}${f.p.from ? fmtD(f.p.from) + " – " + fmtD(f.p.to) : ""} · ${f.items.length} baris</div>${f.p.closing ? `<div class="small"><span>Baki akhir</span> <b class="num">${RM(f.p.closing.bal)}</b> <span class="muted">(${fmtD(f.p.closing.date)})</span></div>` : ""}</div></div>
         ${f.p.card ? `<label class="small">Masukkan ke kad<select data-act="upcard" data-f="${fi}"><option value="">＋ Kad baru (${ST_SHORT[f.p.src]})</option>${S.cards.map(c => `<option value="${c.id}" ${c.id === f.cardId ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>` : ""}
         ${Object.keys(byDay).sort().reverse().map(d => `<div class="day">${fmtD(d)}</div><ul class="list">${byDay[d].map(([x, i]) => `<li class="urow ${x.include ? "" : "off"}">
           <input type="checkbox" data-act="upinc" data-f="${fi}" data-i="${i}" ${x.include ? "checked" : ""} aria-label="Masukkan">
@@ -3377,6 +3425,14 @@ document.addEventListener("submit", e => {
       Object.assign(S.asb, { have: num(d.asbHave), s1: num(d.s1), s1by: d.s1by || S.asb.s1by });
       Object.assign(S.th, { have: num(d.thHave), target: num(d.thTarget), by: d.thBy || S.th.by });
       S.savings = num(d.savings); toast("Disimpan"); break;
+    case "balances": {
+      for (const k of ST_ORDER) {
+        const v = String(d[k] ?? "").trim(), cur = S.balances[k];
+        if (v === "") { delete S.balances[k]; continue; }
+        if (!cur || Number(cur.bal) !== num(v)) S.balances[k] = { bal: num(v), date: ymd(today()), at: Date.now(), manual: true };
+      }
+      balEdit = false; toast("Disimpan"); break;
+    }
     case "commitedit": { const x = S.commitments.find(c => c.id === f.dataset.id); if (x) Object.assign(x, { name: d.name.trim(), amount: num(d.amount), day: num(d.day) }); editRem = ""; toast("Disimpan"); break; }
     case "debtedit": { const x = S.debts.find(c => c.id === f.dataset.id); if (x) Object.assign(x, { name: d.name.trim(), rate: num(d.rate), payment: num(d.payment), day: num(d.day) }); editRem = ""; toast("Disimpan"); break; }
     case "commitment": S.commitments.push({ id: uid(), name: d.name.trim(), amount: num(d.amount), day: num(d.day) }); break;
@@ -3442,6 +3498,7 @@ document.addEventListener("click", e => {
         });
       }
     } break;
+    case "baledit": balEdit = !balEdit; render(); break;
     case "editrem": editRem = b.dataset.id || ""; render(); break;
     case "pay": {
       // Peringatan sahaja: tanda sudah bayar bulan ini (tiada transaksi dicipta — duit sebenar datang dari upload statement).

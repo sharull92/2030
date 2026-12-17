@@ -3,6 +3,12 @@
 // Nama kategori, nama kad & nota pengguna sengaja TIDAK diterjemah.
 window.I18N_EN = {
 exact: {
+    "Baki dalam akaun": "Account balance",
+    "✎ Ubah": "✎ Edit",
+    "✎ Isi sendiri": "✎ Enter manually",
+    "Upload statement sekali lagi untuk lihat baki sebenar setiap akaun (diambil dari baki akhir statement).": "Upload your statements again to see the real balance of each account (taken from the statement closing balance).",
+    "Bersih bulan ini (masuk − keluar)": "Net this month (in − out)",
+    "Baki akhir": "Closing balance",
     "Senarai ini menjadi peringatan bayaran di Utama. Tekan ✎ untuk ubah.": "This list becomes the payment reminders on Home. Tap ✎ to edit.",
     "✎ Tambah / ubah peringatan": "✎ Add / edit reminders",
     "Ubah": "Edit",

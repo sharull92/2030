@@ -16,7 +16,7 @@ Bahasa antara muka: **Bahasa Melayu**. Mata wang: **RM** (`ms-MY`).
   - `vKewangan(only)` dipecah ikut penanda `<!--§key-->` (reports, budget, incomes, tx, gold, emergency).
   - `TAB_ALIAS` memetakan nama tab lama (ringkasan, kewangan, hutang, lagi, tetapan, niaga) — butang `data-tab` lama masih berfungsi.
   - FAB ＋ hanya di tab Transaksi.
-- **Utama** (`vUtama`): sapaan, kotak biru `hero2` (baki tunai bulan semasa, Masuk/Keluar/Kad belum bayar dari `yearSummary`), kad "Statement minggu ini" (`weekStatus`, minggu bermula Isnin), kemudian `vRingkasan()` tanpa hero lama.
+- **Utama** (`vUtama`): sapaan, kotak biru `hero2`: **Baki dalam akaun** = jumlah `S.balances` (v13; baki penutup statement akaun terakhir — `parseStatement().closing`, TNG = dompet + GO+ (baris GO+ terkini, `go`); `setBalance()` semasa Simpan upload, statement lebih lama tidak menimpa; `acctBalances()`; "✎ Ubah" → borang `balances` isi sendiri `manual: true`), kemudian "Bersih bulan ini (masuk − keluar)" = `ys.cash` (Masuk − `cashOut`, termasuk bayaran bil kad) + Masuk/Keluar (`cashOut`)/Kad belum bayar dari `yearSummary`, kad "Statement minggu ini" (`weekStatus`, minggu bermula Isnin), kemudian `vRingkasan()` tanpa hero lama.
 - **Log masuk wajib:** `render()` papar `vLogin()` + `body.locked` jika `!authed()`. `authed()` = `sbUser` atau e-mel cache `localStorage["pelan2030:user"]` (ditulis dalam `onAuthStateChange`, dibuang semasa Log keluar / SIGNED_OUT) → selepas sekali log masuk app boleh guna luar talian. Tanpa internet kali pertama → mesej "Perlu sambungan internet" + Cuba lagi.
 - **Upload statement PDF** (`vUpload`): pdf.js `pdfjs-dist@3.11.174` dari jsDelivr (dimuat bila perlu). `pdfLines()` kumpul item teks ikut koordinat y → baris (jurang >12px = 3 ruang); `onPassword` minta kata laluan PDF. PDF tidak dihantar ke server.
   - Logik tulen (dalam `@logic`): `stSource` (tng/pbb/mbb/cimb, kesan statement kad), `parseStatement(lines, today)` → `{src, card, rows, from, to}` (arah ikut baki berjalan → tanda +/−/CR/DR → kata kunci; pindahan/reload ditanda `transfer`), `stCat` (belajar dari `mkey` rekod lama, kemudian `N_KATEGORI`), `planStatementImport` (id tetap `st-<fnv>` → upload semula = "ada"; rekod manual jumlah sama ±1 hari = "mungkin"; pindahan tidak dimasukkan secara lalai), `stRecord` (akaun → `tx`, kad → `cardTx` bayar/belanja; medan `acct`, `mkey`), `weekStatus`.
@@ -51,7 +51,7 @@ Bahasa antara muka: **Bahasa Melayu**. Mata wang: **RM** (`ms-MY`).
 ## Model data (satu objek `S`)
 ```js
 {
-  v: 12,
+  v: 13,
   updatedAt: Number,   // ms, untuk penyegerakan awan (v2)
   settings: { name, targetPassive, emergencyMonths, notify, notifyDays, monthStart },
   savings: Number,
@@ -70,6 +70,7 @@ Bahasa antara muka: **Bahasa Melayu**. Mata wang: **RM** (`ms-MY`).
   deposits:    [{ id, kind: "emas"|"asb"|"th", dir: "in"|"out", date, amount, grams?, note }],  // v6: rekod simpanan
   trash:       { "<id>": { list, item, at, cardTx?, ventureId?, index? } },  // v5: tong sampah 30 hari
   paid:        { "<itemId>:<YYYY-MM>": true },   // peringatan yang sudah dibayar
+  balances:    { "<src>": { bal, date, at, file?, go?, manual? } },  // v13: baki akaun sebenar
   gold: { have, target: 30, price, by: "YYYY-MM" },   // have/asb.have/th.have = BAKI AWAL sebelum rekod; jumlah sebenar = goldHave(S)/asbHave(S)/thHave(S)
   asb:  { have, s1: 15000, s1by },            // dana kecemasan stage 1 (ASB); asb.s2/s2by lama dikekalkan tetapi tidak digunakan
   th:   { have, target: 15000, by }           // v4: dana kecemasan stage 2 (Tabung Haji)

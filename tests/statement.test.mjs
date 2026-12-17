@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 
 const html = readFileSync(new URL("../pelan-2030.html", import.meta.url), "utf8");
 const src = html.split("// @logic-start")[1].split("// @logic-end")[0];
-const L = new Function(src.replace(/^.*\n/, "") + "\nreturn { normalize, parseStatement, planStatementImport, stRecord, stSource, weekStatus, stKey, stLayout, pdfRows, cardCalc, uploadRecords, resetFinance, stCat, budgetStatus, catKey };")();
+const L = new Function(src.replace(/^.*\n/, "") + "\nreturn { normalize, parseStatement, planStatementImport, stRecord, stSource, weekStatus, stKey, stLayout, pdfRows, cardCalc, uploadRecords, resetFinance, stCat, budgetStatus, catKey, setBalance, acctBalances };")();
 const T = new Date(2026, 11, 17);
 const brief = p => p.rows.map(r => [r.date, r.type, r.amount, r.transfer ? "T" : ""].join(" ").trim());
 
@@ -237,7 +237,7 @@ test("kategori Tol/Minyak dikira dalam bajet bernama TOLL/PETROL; migrasi v10", 
       { id: "m1", date: "2026-12-05", type: "out", cat: "Minyak", amount: 50, note: "" }
     ],
     cardTx: [{ id: "st-c", cardId: "k", date: "2026-12-06", type: "belanja", amount: 80, cat: "Minyak", note: "BHPETROL CONTOH" }] });
-  assert.equal(S.v, 12);
+  assert.equal(S.v, 13);
   assert.equal(S.tx[0].cat, "Tol"); assert.equal(S.tx[1].cat, "Pengangkutan");
   const r = L.budgetStatus(S, "2026-12");
   assert.equal(r.rows.find(x => x.cat === "PETROL").spent, 130);
@@ -273,9 +273,51 @@ test("v12: transaksi auto dari 'Dah bayar' dibuang ke tong sampah; rekod lain ke
          { id: "st-d", date: "2026-12-05", type: "out", cat: "Komitmen", amount: 200, note: "SEWA · PBB" }],
     cardTx: [{ id: "e", cardId: "k1", date: "2026-12-05", type: "bayar", amount: 300, cat: "Bayaran", note: "" },
              { id: "st-f", cardId: "k1", date: "2026-12-05", type: "bayar", amount: 300, cat: "", note: "PAYMENT" }] });
-  assert.equal(S.v, 12);
+  assert.equal(S.v, 13);
   assert.deepEqual(S.tx.map(t => t.id), ["c", "st-d"]);
   assert.deepEqual(S.cardTx.map(t => t.id), ["st-f"]);
   assert.ok(S.trash.a && S.trash.b && S.trash.e);
   assert.equal(S.paid["c1:2026-12"], true);
+});
+
+test("v13: baki penutup statement (baru→lama & lama→baru) → S.balances; statement lebih lama tidak menimpa", () => {
+  const tng = L.parseStatement([
+    "Touch 'n Go eWallet Transaction History",
+    "15/12/2026 18:20 Success Payment 8812 RESTORAN CONTOH RM14.50 RM70.80",
+    "13/12/2026 07:55 Success Toll 8809 PLUS Highway RM5.30 RM85.30",
+    "11/12/2026 12:00 Success DuitNow QR 8807 KEDAI KOPI RM4.40 RM90.60"
+  ], T);
+  assert.deepEqual(tng.closing, { bal: 70.8, date: "2026-12-15" });
+  const mbb = L.parseStatement([
+    "Malayan Banking Berhad (Maybank) STATEMENT OF ACCOUNT", "STATEMENT DATE : 15/12/26",
+    "BEGINNING BALANCE 1,000.00",
+    "01/12/26 TRANSFER FR A/C 5,172.00+ 6,172.00",
+    "03/12/26 SALE DEBIT 86.20- 6,085.80"
+  ], T);
+  assert.deepEqual(mbb.closing, { bal: 6085.8, date: "2026-12-03" });
+  const S = L.normalize({ v: 12 });
+  assert.equal(S.v, 13); assert.deepEqual(S.balances, {});
+  assert.equal(L.setBalance(S, tng, "a.pdf", 1), true);
+  assert.equal(L.setBalance(S, mbb, "b.pdf", 1), true);
+  assert.equal(L.setBalance(S, { ...tng, closing: { bal: 5, date: "2026-11-30" } }, "old.pdf", 2), false);
+  assert.equal(L.setBalance(S, { ...tng, card: true }, "c.pdf", 2), false);
+  const ab = L.acctBalances(S);
+  assert.deepEqual(ab.list.map(x => x.src), ["tng", "mbb"]);
+  assert.equal(ab.total, 6156.6);
+});
+
+test("TNG: baki = dompet + GO+ (baris GO+ terkini; faedah 4 perpuluhan)", () => {
+  const p = L.parseStatement([
+    "TNG WALLET TRANSACTION HISTORY",
+    "16/12/2026 Success RFID Payment 1 ELITE - CONTOH RM2.71 RM0.00",
+    "17/12/2026 Success RFID Payment 2 ELITE - CONTOH RM2.10 RM0.00",
+    "GO+ TRANSACTION",
+    "Date Status Transaction Type Reference Description Details Amount (RM) GO+ Balance",
+    "16/12/2026 Success GO+ Daily Earnings MMF1 Daily Interest RM0.0028 RM28.96",
+    "17/12/2026 Success GO+ Daily Earnings MMF2 Daily Interest RM0.0023 RM23.54"
+  ], T);
+  assert.equal(p.rows.length, 2);
+  assert.deepEqual(p.closing, { bal: 23.54, date: "2026-12-17", wallet: 0, go: 23.54 });
+  const S = L.normalize(null); L.setBalance(S, p, "t.pdf", 1);
+  assert.equal(S.balances.tng.go, 23.54);
 });
