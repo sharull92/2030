@@ -1325,7 +1325,13 @@ function planStatementImport(S, p) {
     let status = have.has(id) ? "ada" : "baru";
     if (status === "baru") {
       const pool = p.card ? S.cardTx.filter(t => (t.type === "bayar") === (r.type === "in")) : S.tx.filter(t => t.type === r.type);
-      if (pool.some(t => !String(t.id).startsWith("st-") && Math.abs((Number(t.amount) || 0) - r.amount) < 0.005 && Math.abs(stDayDiff(t.date, r.date)) <= 1)) status = "mungkin";
+      const same = t => Math.abs((Number(t.amount) || 0) - r.amount) < 0.005;
+      // rekod manual/lain ±1 hari, ATAU rekod statement lama akaun sama (id lain — cth. dibaca versi parser lama) pada tarikh sama
+      if (pool.some(t => same(t) && (String(t.id).startsWith("st-") ? t.acct === p.src && t.date === r.date && !seen["#" + t.id] : Math.abs(stDayDiff(t.date, r.date)) <= 1))) {
+        status = "mungkin";
+        const hit = pool.find(t => same(t) && String(t.id).startsWith("st-") && t.acct === p.src && t.date === r.date && !seen["#" + t.id]);
+        if (hit) seen["#" + hit.id] = 1;                                  // satu rekod lama hanya padan satu baris
+      }
     }
     return { id, row: r, status, include: status === "baru" && (!r.transfer || p.card), cat: p.card && r.transfer ? "Tambah nilai e-wallet" : stCat(S, r, p.card) };
   });
@@ -1334,6 +1340,12 @@ function stRecord(it, p, cardId) {
   const r = it.row, note = r.desc;
   if (p.card) return { list: "cardTx", rec: { id: it.id, cardId, date: r.date, type: r.type === "in" ? "bayar" : r.transfer ? "pindah" : "belanja", amount: r.amount, cat: r.type === "in" ? "" : it.cat, note, mkey: stKey(r.desc), acct: p.src } };
   return { list: "tx", rec: { id: it.id, date: r.date, type: r.type, cat: it.cat, amount: r.amount, note: note + " · " + (ST_SRC[p.src] || p.src), mkey: stKey(r.desc), acct: p.src } };
+}
+// Rekod yang dicipta oleh satu upload (untuk "Padam upload"). Upload lama tiada `ids` → rekod statement akaun sama dalam julat tarikh.
+function uploadRecords(S, u) {
+  if (u.ids && u.ids.length) { const set = new Set(u.ids); return { tx: S.tx.filter(t => set.has(t.id)), cardTx: S.cardTx.filter(t => set.has(t.id)) }; }
+  const pick = t => String(t.id).startsWith("st-") && t.acct === u.src && (!u.from || (t.date >= u.from && t.date <= u.to));
+  return u.card ? { tx: [], cardTx: S.cardTx.filter(t => pick(t) && (!u.cardId || t.cardId === u.cardId)) } : { tx: S.tx.filter(pick), cardTx: [] };
 }
 // Status upload minggu ini (minggu bermula Isnin).
 function weekStart(today) { const d = new Date(today.getFullYear(), today.getMonth(), today.getDate()); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d; }
@@ -2890,13 +2902,13 @@ function saveStatements() {
     if (f.p.card && f.items.some(x => x.include)) {
       if (!cardId) { const c = { id: uid(), name: "Kad " + (ST_SHORT[f.p.src] || "kredit"), limit: 0, dueDay: 0, rate: 0 }; S.cards.push(c); cardId = c.id; }
     }
-    let k = 0;
+    let k = 0; const ids = [];
     for (const it of f.items) {
       if (!it.include) continue;
       const { list, rec } = stRecord(it, f.p, cardId);
-      S[list].push(rec); k++;
+      S[list].push(rec); ids.push(rec.id); k++;
     }
-    S.uploads.push({ id: uid(), src: f.p.src, card: !!f.p.card, cardId: f.p.card ? cardId : "", file: f.name, at: Date.now(), from: f.p.from, to: f.p.to, n: k });
+    S.uploads.push({ id: uid(), src: f.p.src, card: !!f.p.card, cardId: f.p.card ? cardId : "", file: f.name, at: Date.now(), from: f.p.from, to: f.p.to, n: k, ids });
     n += k;
   }
   UP = null; commit();
@@ -2955,7 +2967,7 @@ function vUpload() {
     </ul>
     <p class="small muted" style="margin:8px 0 0">PDF dibaca dalam telefon ini sahaja — fail tidak dihantar ke mana-mana server. Hanya transaksi yang anda simpan direkod.</p>
   </section>`}
-  ${hist.length ? `<section class="card"><h2>Sejarah upload</h2><ul class="list">${hist.map(u => `<li><span class="atag" style="background:var(--${u.src})">${ST_SHORT[u.src] || u.src}</span><div class="grow"><div class="small">${esc(u.file)}</div><div class="small muted">${new Date(u.at).toLocaleDateString(LOC())}${u.from ? " · " + fmtD(u.from) + " – " + fmtD(u.to) : ""}</div></div><span class="num small">${u.n}</span></li>`).join("")}</ul></section>` : ""}`;
+  ${hist.length ? `<section class="card"><h2>Sejarah upload</h2><ul class="list">${hist.map(u => `<li><span class="atag" style="background:var(--${u.src})">${ST_SHORT[u.src] || u.src}</span><div class="grow"><div class="small">${esc(u.file)}</div><div class="small muted">${new Date(u.at).toLocaleDateString(LOC())}${u.from ? " · " + fmtD(u.from) + " – " + fmtD(u.to) : ""}</div></div><span class="num small">${u.n}</span><button type="button" class="ghost sm" data-act="delupload" data-id="${u.id}" aria-label="Padam upload ini">✕</button></li>`).join("")}</ul><p class="small muted" style="margin:6px 0 0">✕ = padam upload itu berserta transaksinya (boleh Undo).</p></section>` : ""}`;
 }
 
 const VIEWS = { utama: vUtama, transaksi: vTransaksi, upload: vUpload, pelan: vPelanTab, saya: vSaya };
@@ -3270,6 +3282,15 @@ document.addEventListener("click", e => {
     case "reload": location.reload(); break;
     case "upcancel": UP = null; render(); break;
     case "upsave": saveStatements(); break;
+    case "delupload": {
+      const u = S.uploads.find(x => x.id === b.dataset.id); if (!u) break;
+      const rec = uploadRecords(S, u), n = rec.tx.length + rec.cardTx.length;
+      if (!confirm(trS("Padam upload ini dan {n} transaksinya?", true).replace("{n}", n) + "\n" + u.file)) break;
+      const snap = JSON.stringify(S), del = new Set([...rec.tx, ...rec.cardTx].map(t => t.id));
+      S.tx = S.tx.filter(t => !del.has(t.id)); S.cardTx = S.cardTx.filter(t => !del.has(t.id)); S.uploads = S.uploads.filter(x => x !== u);
+      commit(); toastUndo(trS("{n} transaksi dipadam", true).replace("{n}", n), () => { S = normalize(JSON.parse(snap)); commit(); });
+      break;
+    }
     case "uptype": { const it = UP.files[num(b.dataset.f)].items[num(b.dataset.i)]; it.row = { ...it.row, type: it.row.type === "in" ? "out" : "in" }; render(); break; }
     case "sumpay": sumPay = b.dataset.v; render(); break;
     case "trendpay": trendPay = b.dataset.v; render(); break;

@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 
 const html = readFileSync(new URL("../pelan-2030.html", import.meta.url), "utf8");
 const src = html.split("// @logic-start")[1].split("// @logic-end")[0];
-const L = new Function(src.replace(/^.*\n/, "") + "\nreturn { normalize, parseStatement, planStatementImport, stRecord, stSource, weekStatus, stKey, stLayout, pdfRows, cardCalc };")();
+const L = new Function(src.replace(/^.*\n/, "") + "\nreturn { normalize, parseStatement, planStatementImport, stRecord, stSource, weekStatus, stKey, stLayout, pdfRows, cardCalc, uploadRecords };")();
 const T = new Date(2026, 11, 17);
 const brief = p => p.rows.map(r => [r.date, r.type, r.amount, r.transfer ? "T" : ""].join(" ").trim());
 
@@ -208,4 +208,13 @@ test("jumlah dengan ruang selepas titik (CIMB 'MYR 30. 45') & mata wang asing di
   ], T);
   assert.equal(p.src, "cimb");
   assert.deepEqual(p.rows.map(r => [r.type, r.amount, r.bal]), [["out", 30.45, 20], ["out", 11.6, 50.45]]);
+});
+
+test("rekod statement lama (id lain, parser lama) → 'mungkin'; padam upload ikut ids atau julat tarikh", () => {
+  const p = L.parseStatement(["CIMB Bank", "OPENING BALANCE 100.00", "06/12/2026 PETRONAS 60.00 40.00", "07/12/2026 KEDAI A 10.00 30.00"], T);
+  const old = { id: "st-lama", date: "2026-12-06", type: "out", cat: "Minyak", amount: 60, acct: "cimb" };
+  const S = L.normalize({ tx: [old, { id: "st-lain", date: "2026-12-07", type: "out", amount: 10, acct: "mbb" }] });
+  assert.deepEqual(L.planStatementImport(S, p).map(x => x.status), ["mungkin", "baru"], "akaun lain tidak dikira pendua");
+  assert.deepEqual(L.uploadRecords(S, { src: "cimb", from: "2026-12-01", to: "2026-12-31" }).tx.map(t => t.id), ["st-lama"]);
+  assert.deepEqual(L.uploadRecords(S, { src: "cimb", ids: ["st-lain"] }).tx.map(t => t.id), ["st-lain"]);
 });

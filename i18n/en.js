@@ -3,6 +3,10 @@
 // Nama kategori, nama kad & nota pengguna sengaja TIDAK diterjemah.
 window.I18N_EN = {
 exact: {
+    "Padam upload ini dan {n} transaksinya?": "Delete this upload and its {n} transactions?",
+    "{n} transaksi dipadam": "{n} transactions deleted",
+    "Padam upload ini": "Delete this upload",
+    "✕ = padam upload itu berserta transaksinya (boleh Undo).": "✕ = delete that upload with its transactions (can Undo).",
     "Baki tunai · {m} {n}": "Cash balance · {m} {n}",
     "PBe → Accounts → e-Statement (akaun & kad kredit).": "PBe → Accounts → e-Statement (account & credit card).",
     "app TNG → Transaction History → ikon muat turun / e-mel statement.": "TNG app → Transaction History → download icon / email statement.",
