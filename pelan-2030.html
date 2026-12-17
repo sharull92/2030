@@ -306,7 +306,7 @@ body.locked{padding-bottom:0}
 <script>
 // @logic-start — fungsi tulen (diuji dalam tests/calc.test.mjs)
 const DEFAULTS = () => ({
-  v: 11,
+  v: 12,
   updatedAt: 0,
   settings: { name: "", targetPassive: 3000, emergencyMonths: 6, notify: false, notifyDays: 3 },
   savings: 0,
@@ -367,6 +367,18 @@ function normalize(d) {
       const hit = N_KATEGORI.find(([re]) => re.test(d)); if (hit) t.cat = hit[1];
     }
     o.v = 11;
+  }
+  // v11 → v12: "Dah bayar" kini peringatan sahaja — transaksi auto yang pernah dicipta olehnya dibuang ke tong sampah (boleh dipulihkan)
+  if (o.v < 12) {
+    const at = Date.now();
+    for (const t of o.tx.filter(t => t && t.link && !String(t.link).startsWith("dep:") && o.paid[t.link] && ["Komitmen", "Hutang", "Kad kredit"].includes(t.cat))) {
+      o.tx = o.tx.filter(x => x !== t); o.trash[t.id] = { list: "tx", item: t, at };
+      if (t.cat === "Kad kredit") {
+        const c = o.cardTx.find(x => x.type === "bayar" && x.date === t.date && Number(x.amount) === Number(t.amount) && !x.note && x.cat === "Bayaran" && !String(x.id).startsWith("st-"));
+        if (c) { o.cardTx = o.cardTx.filter(x => x !== c); o.trash[c.id] = { list: "cardTx", item: c, at }; }
+      }
+    }
+    o.v = 12;
   }
   o.updatedAt = Number(o.updatedAt) || 0;
   return o;
@@ -3413,13 +3425,13 @@ document.addEventListener("click", e => {
       }
     } break;
     case "pay": {
-      S.paid[b.dataset.key] = true;
-      const amt = num(b.dataset.amt);
-      const kind = b.dataset.kind;
-      S.tx.push({ id: uid(), date: ymd(today()), type: "out", cat: kind === "hutang" ? "Hutang" : kind === "kad" ? "Kad kredit" : "Komitmen", amount: amt, note: b.dataset.name, link: b.dataset.key });
-      if (kind === "kad") S.cardTx.push({ id: uid(), cardId: id, date: ymd(today()), type: "bayar", amount: amt, cat: "Bayaran", note: "" });
-      if (b.dataset.kind === "hutang") { const d = S.debts.find(x => x.id === id); if (d) d.balance = Math.max(0, num(d.balance) - amt); }
-      toast("Direkod sebagai transaksi"); commit(); break;
+      // Peringatan sahaja: tanda sudah bayar bulan ini (tiada transaksi dicipta — duit sebenar datang dari upload statement).
+      const key = b.dataset.key, amt = num(b.dataset.amt), d = b.dataset.kind === "hutang" ? S.debts.find(x => x.id === id) : null, oldBal = d ? d.balance : null;
+      S.paid[key] = true;
+      if (d) d.balance = Math.max(0, num(d.balance) - amt);                 // baki hutang dikurangkan untuk pelan hutang
+      commit();
+      toastUndo(trS("{x} ditanda sudah bayar", true).replace("{x}", b.dataset.name), () => { delete S.paid[key]; if (d) d.balance = oldBal; commit(); });
+      break;
     }
     case "applyplan": {
       const snap = JSON.parse(JSON.stringify(S));

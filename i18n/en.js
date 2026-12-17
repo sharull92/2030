@@ -3,6 +3,7 @@
 // Nama kategori, nama kad & nota pengguna sengaja TIDAK diterjemah.
 window.I18N_EN = {
 exact: {
+    "{x} ditanda sudah bayar": "{x} marked as paid",
     "Tukar gambar": "Change photo",
     "Upload gambar profil": "Upload profile photo",
     "Buang gambar": "Remove photo",

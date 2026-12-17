@@ -237,7 +237,7 @@ test("kategori Tol/Minyak dikira dalam bajet bernama TOLL/PETROL; migrasi v10", 
       { id: "m1", date: "2026-12-05", type: "out", cat: "Minyak", amount: 50, note: "" }
     ],
     cardTx: [{ id: "st-c", cardId: "k", date: "2026-12-06", type: "belanja", amount: 80, cat: "Minyak", note: "BHPETROL CONTOH" }] });
-  assert.equal(S.v, 11);
+  assert.equal(S.v, 12);
   assert.equal(S.tx[0].cat, "Tol"); assert.equal(S.tx[1].cat, "Pengangkutan");
   const r = L.budgetStatus(S, "2026-12");
   assert.equal(r.rows.find(x => x.cat === "PETROL").spent, 130);
@@ -263,4 +263,19 @@ test("v11: rekod Lain-lain dikategori semula (CTX = Minyak, TikTok = Belian dala
     assert.equal(L.stCat(L.normalize(null), { type: "out", desc: d }, true), "Barang dapur", d);
   for (const d of ["Shopee MY Marketplace KualaLumpur", "TIKTOK SHOP CONTOH"])
     assert.equal(L.stCat(L.normalize(null), { type: "out", desc: d }, true), "Belian dalam talian", d);
+});
+
+test("v12: transaksi auto dari 'Dah bayar' dibuang ke tong sampah; rekod lain kekal", () => {
+  const S = L.normalize({ v: 11, settings: { monthStart: 1 }, paid: { "c1:2026-12": true, "k1:2026-12": true },
+    tx: [{ id: "a", date: "2026-12-05", type: "out", cat: "Komitmen", amount: 200, note: "SEWA", link: "c1:2026-12" },
+         { id: "b", date: "2026-12-05", type: "out", cat: "Kad kredit", amount: 300, note: "Kad", link: "k1:2026-12" },
+         { id: "c", date: "2026-12-05", type: "out", cat: "Simpanan", amount: 50, note: "", link: "dep:x" },
+         { id: "st-d", date: "2026-12-05", type: "out", cat: "Komitmen", amount: 200, note: "SEWA · PBB" }],
+    cardTx: [{ id: "e", cardId: "k1", date: "2026-12-05", type: "bayar", amount: 300, cat: "Bayaran", note: "" },
+             { id: "st-f", cardId: "k1", date: "2026-12-05", type: "bayar", amount: 300, cat: "", note: "PAYMENT" }] });
+  assert.equal(S.v, 12);
+  assert.deepEqual(S.tx.map(t => t.id), ["c", "st-d"]);
+  assert.deepEqual(S.cardTx.map(t => t.id), ["st-f"]);
+  assert.ok(S.trash.a && S.trash.b && S.trash.e);
+  assert.equal(S.paid["c1:2026-12"], true);
 });
