@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 
 const html = readFileSync(new URL("../pelan-2030.html", import.meta.url), "utf8");
 const src = html.split("// @logic-start")[1].split("// @logic-end")[0];
-const L = new Function(src.replace(/^.*\n/, "") + "\nreturn { normalize, parseStatement, planStatementImport, stRecord, stSource, weekStatus, stKey };")();
+const L = new Function(src.replace(/^.*\n/, "") + "\nreturn { normalize, parseStatement, planStatementImport, stRecord, stSource, weekStatus, stKey, stLayout, pdfRows, cardCalc };")();
 const T = new Date(2026, 11, 17);
 const brief = p => p.rows.map(r => [r.date, r.type, r.amount, r.transfer ? "T" : ""].join(" ").trim());
 
@@ -91,7 +91,7 @@ test("Kad kredit Public Islamic Bank: dua tarikh, CR = bayaran, jumlah RM paling
     "07/12 06/12 NETFLIX.COM USD 10.00 45.20"
   ], T);
   assert.equal(p.src, "pbb"); assert.equal(p.card, true);
-  assert.deepEqual(brief(p), ["2026-12-02 out 27.63", "2026-12-05 in 500", "2026-12-07 out 45.2"]);
+  assert.deepEqual(brief(p), ["2026-12-01 out 27.63", "2026-12-05 in 500", "2026-12-06 out 45.2"]);   // tarikh transaksi (lebih awal), bukan tarikh pos
   const S = L.normalize({ cards: [{ id: "k", name: "PBB Visa" }] });
   const plan = L.planStatementImport(S, p);
   const r = L.stRecord(plan[1], p, "k");
@@ -117,4 +117,95 @@ test("status upload minggu ini (minggu bermula Isnin)", () => {
   const S = L.normalize({ uploads: [{ id: "u1", src: "tng", at: new Date(2026, 11, 15, 9).getTime() }, { id: "u2", src: "pbb", at: new Date(2026, 11, 12).getTime() }] });
   const w = L.weekStatus(S, T);
   assert.deepEqual(w.map(x => [x.src, x.ok]), [["tng", true], ["pbb", false], ["mbb", false], ["cimb", false]]);
+});
+
+// ---------- susun atur PDF (data rekaan meniru kedudukan teks bank sebenar) ----------
+const seg = (x, s, w = s.length * 4) => ({ x, x2: x + w, s });
+const row = (y, ...segs) => ({ y, segs });
+
+test("stLayout: tarikh di tengah sel berbilang baris (PBB) → satu transaksi, jumlah 'RM' / '200.00' dicantum", () => {
+  const page = [
+    row(741, seg(57, "Transaction History - (CM) BASIC SAVINGS-I")),
+    row(702, seg(57, "Account Holder   : SALLEH BIN ABU"), seg(300, "Public Bank Berhad")),
+    row(660, seg(57, "Date")),
+    // transaksi 1: 4 baris keterangan, tarikh di tengah
+    row(649, seg(105, "CR CARD PYMT-ATM/EFT NO:")),
+    row(638.9, seg(105, "000123456")),
+    row(633.7, seg(57, "15 Dec 2026"), seg(300, "-RM 200.00", 40), seg(380, "RM 224.44", 40)),
+    row(628.8, seg(105, "411111XXXXXX0000 ALI")),
+    row(618.7, seg(105, "ABU")),
+    // transaksi 2: pindahan dari akaun sendiri (nama pemegang)
+    row(607.5, seg(105, "DUITNOW TRSF CR NO: 000654321")),
+    row(597.4, seg(57, "15 Dec 2026 SALLEH BIN ABU"), seg(300, "RM 30.45", 40), seg(380, "RM 424.44", 40)),
+    row(587.3, seg(105, "Fund Transfer")),
+    // transaksi 3: kedai, 2 baris + jumlah terpecah
+    row(576.1, seg(105, "TENAGA NASIONAL"), seg(326, "-RM", 14)),
+    row(570.9, seg(57, "12 Dec 2026"), seg(380, "RM 393.99", 40)),
+    row(566, seg(105, "BERHAD"), seg(320, "29.55", 20)),
+    row(548, seg(57, "Note:")),
+    row(530, seg(57, "This is a computer generated receipt."))
+  ];
+  const lines = L.stLayout([page], T);
+  const p = L.parseStatement(lines, T);
+  assert.equal(p.src, "pbb"); assert.equal(p.card, false);
+  assert.deepEqual(p.rows.map(r => [r.date, r.type, r.amount]), [["2026-12-15", "out", 200], ["2026-12-15", "in", 30.45], ["2026-12-12", "out", 29.55]]);
+  assert.ok(p.rows[0].bill, "bayaran kad kredit = bil");
+  assert.equal(p.rows[0].desc, "CR CARD PYMT-ATM/EFT ALI ABU");
+  assert.ok(p.rows[1].transfer, "pindahan dari nama sendiri tidak dikira pendapatan");
+  assert.equal(p.rows[2].desc, "TENAGA NASIONAL BERHAD");
+  const plan = L.planStatementImport(L.normalize(null), p);
+  assert.equal(plan[2].cat, "Bil");
+  assert.deepEqual(plan.map(x => x.include), [true, false, true]);
+});
+
+test("pdfRows: teks diputar 90° (TNG landskap) dibaca ikut arah bacaan; bahagian GO+ diabaikan", () => {
+  const it = (x, y, s) => ({ str: s, transform: [0, 10, -10, 0, x, y], width: s.length * 5 });
+  // setiap transaksi = satu "baris" pada x tetap; lajur Rujukan turun 4 sub-baris (11.6) seperti PDF sebenar
+  const tx = (x, cells) => [...Object.entries(cells).map(([y, s]) => it(x, +y, s)), ...[1, 2, 3, 4].map(k => it(x + 11.6 * k, 230, "TNGOW" + k + "MY171316"))];
+  const items = [
+    it(-80, 20, "TNG WALLET TRANSACTION HISTORY"),
+    it(-60, 20, "Registered Name"), it(-60, 140, "ALI BIN ABU"),
+    ...tx(29, { 20: "18/11/2026", 80: "Success", 140: "Reload", 295: "Quick Reload Payment (via GO+", 682: "RM2.71", 782: "RM2.71" }),
+    it(40.6, 295, "Balance)"),
+    ...tx(87, { 20: "18/11/2026", 80: "Success", 140: "RFID Payment", 295: "ELITE - USJ", 460: "18/11/2026 06:28 AM", 682: "RM2.71", 782: "RM0.00" }),
+    ...tx(145, { 20: "19/11/2026", 80: "Success", 140: "DuitNow QR TNGD", 295: "SITI BINTI ABU", 682: "RM5.00", 782: "RM5.00" }),
+    it(260, 20, "GO+ TRANSACTION"),
+    ...tx(300, { 20: "19/11/2026", 140: "GO+ Cash In", 682: "RM50.00", 782: "RM60.00" })
+  ];
+  const lines = L.stLayout([L.pdfRows(items)], T);
+  assert.match(lines.join("\n"), /^18\/11\/2026 Success +Reload/m);
+  const p = L.parseStatement(lines, T);
+  assert.equal(p.src, "tng");
+  assert.deepEqual(p.rows.map(r => [r.date, r.type, r.amount, r.transfer]), [["2026-11-18", "in", 2.71, true], ["2026-11-18", "out", 2.71, false], ["2026-11-19", "in", 5, false]]);
+  assert.equal(p.rows[1].desc, "RFID Payment ELITE - USJ");
+  assert.equal(L.planStatementImport(L.normalize(null), p)[1].cat, "Pengangkutan");
+});
+
+test("kad: '-RM' = belanja, tanpa tanda = bayaran; tambah nilai TNG = 'pindah' (hutang kad, bukan belanja)", () => {
+  const p = L.parseStatement([
+    "Transaction History - MASTER GOLD-i", "Card No. : 4111 11** **** 0000", "Posting Date Transaction Date Description Amount",
+    "Unposted 17 Dec 2026 SHELL - JALAN UTAMA SELANGOR MYS -RM 8.20", "",
+    "15 Dec 2026 15 Dec 2026 MOBILE BANKING PAYMENT RECD-THANK YOU RM 200.00", "",
+    "15 Dec 2026 14 Dec 2026 TNG-EWALLET ECOM 2-EC KUALA LUMPUR MYS -RM 50.50", "",
+    "Public Bank Berhad"
+  ], T);
+  assert.equal(p.card, true);
+  assert.deepEqual(p.rows.map(r => [r.date, r.type, r.amount]), [["2026-12-17", "out", 8.2], ["2026-12-15", "in", 200], ["2026-12-14", "out", 50.5]]);
+  const S = L.normalize({ cards: [{ id: "k", name: "PBB", limit: 5000 }] });
+  const plan = L.planStatementImport(S, p);
+  assert.ok(plan.every(x => x.include));
+  for (const it of plan) { const { list, rec } = L.stRecord(it, p, "k"); S[list].push(rec); }
+  assert.deepEqual(S.cardTx.map(t => t.type), ["belanja", "bayar", "pindah"]);
+  assert.equal(L.cardCalc(S, S.cards[0], T).balance, 0, "8.20 + 50.50 − 200 → 0 (tidak negatif)");
+  assert.equal(S.cardTx[2].cat, "Tambah nilai e-wallet");
+});
+
+test("jumlah dengan ruang selepas titik (CIMB 'MYR 30. 45') & mata wang asing diabaikan", () => {
+  const p = L.parseStatement([
+    "Account Details and Transaction History", "Date Transaction Details Money In Money Out Balance",
+    "15 Dec 2026   DUITNOW TO ACCOUNT KEDAI   MYR 30. 45   MYR 20. 00", "",
+    "10 Dec 2026   PB DEBIT CARD DR SUPABASE SG USD 2.80 0000011.60   MYR 11. 60   MYR 50. 45", ""
+  ], T);
+  assert.equal(p.src, "cimb");
+  assert.deepEqual(p.rows.map(r => [r.type, r.amount, r.bal]), [["out", 30.45, 20], ["out", 11.6, 50.45]]);
 });

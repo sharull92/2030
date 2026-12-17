@@ -391,7 +391,7 @@ function addMonths(date, n) {
 // Ringkasan satu kad kredit: baki, penggunaan had, belanja bulan, kategori.
 function cardCalc(S, card, today) {
   const rows = S.cardTx.filter(t => t.cardId === card.id);
-  const spend = sum(rows.filter(t => t.type === "belanja" || t.type === "awal"), t => t.amount);
+  const spend = sum(rows.filter(t => t.type === "belanja" || t.type === "awal" || t.type === "pindah"), t => t.amount);
   const paidAmt = sum(rows.filter(t => t.type === "bayar"), t => t.amount);
   const balance = Math.max(0, spend - paidAmt);
   const limit = Number(card.limit) || 0;
@@ -576,7 +576,7 @@ function trendMonths(sel, today) {
 function cardAlloc(S, cardId) {
   const rows = S.cardTx.filter(t => t.cardId === cardId);
   let pay = sum(rows.filter(t => t.type === "bayar"), t => t.amount);
-  const debits = rows.filter(t => t.type === "belanja" || t.type === "awal")
+  const debits = rows.filter(t => t.type === "belanja" || t.type === "awal" || t.type === "pindah")
     .map((t, i) => [t, i]).sort((a, b) => String(a[0].date).localeCompare(String(b[0].date)) || a[1] - b[1]).map(x => x[0]);
   const out = {};
   for (const t of debits) {
@@ -849,13 +849,13 @@ const N_ABAI = /(\bOTP\b|\bTAC\b|kod pengesahan|verification code|promo|cashback
 const N_MASUK = /(you(?:'ve| have)? received|received (?:a |an )?(?:payment|transfer|fund|duitnow|money)|money in|duit masuk|wang masuk|has been credited|been credited|credited (?:to|into)|incoming (?:fund|transfer|payment)|transferred to you|sent you|diterima|dikreditkan|anda terima|terima(?:an)? (?:wang|duit|pindahan|bayaran)|refund(?:ed)?|bayaran balik)/i;
 const N_KELUAR = /(you(?:'ve| have)? (?:spent|paid|sent|transferred)|spent|paid to|payment (?:of|to|made|successful)|successful payment|pembayaran (?:berjaya|sebanyak|kepada)|bayaran (?:berjaya|kepada)|purchase|pembelian|transaction of|transaksi (?:sebanyak|di)|charged|debited|didebitkan|duitnow (?:transfer|qr)? ?(?:of|sebanyak)? ?RM[\d.,\s]+ to|transfer(?:red)? (?:of )?RM[\d.,\s]+ to|withdrawal|pengeluaran|money out|duit keluar|wang keluar)/i;
 const N_KATEGORI = [
-  [/petronas|shell|petron|\bbhp\b|caltex|esso|minyak|fuel/i, "Minyak"],
-  [/mydin|lotus|aeon|giant|speedmart|99 ?speed|tesco|econsave|jaya grocer|village grocer|nsk|hero market|cold storage|kk super|7-?eleven|family ?mart|pasar|grocer/i, "Barang dapur"],
-  [/mcd|mcdonald|kfc|marry ?brown|starbucks|zus|tealive|chagee|secret recipe|domino|pizza|subway|mamak|restoran|restaurant|nasi|kopi|cafe|kedai makan|foodpanda|grab ?food|shopee ?food|food/i, "Makan"],
+  [/petronas|shell|petron|\bbhp\b|bhpetrol|caltex|esso|minyak|fuel/i, "Minyak"],
+  [/mydin|lotus|aeon|giant|speedmart|99 ?speed|fresh ?mart|fresca|grocer|tesco|econsave|jaya grocer|village grocer|nsk|hero market|cold storage|kk super|7-?eleven|family ?mart|pasar|grocer/i, "Barang dapur"],
+  [/mcd|mcdonald|kfc|marry ?brown|starbucks|zus|tealive|chagee|secret recipe|domino|pizza|subway|mamak|restoran|restaurant|nasi(?!onal)|kopi|cafe|warung|bakery|cake|ayam gepuk|catering|ikea.?food|kedai makan|foodpanda|grab ?food|shopee ?food|food/i, "Makan"],
   [/\btnb\b|tenaga|syabas|air selangor|ranhill|indah water|unifi|time ?internet|maxis|celcom|digi|u ?mobile|yes ?4g|astro|\btm\b|bil\b|bill/i, "Bil"],
-  [/grab(?! ?food)|\bgocar\b|airasia ride|maxim|touch.?n.?go toll|plus|tol|parking|parkir|rapid ?kl|ktm|lrt|mrt|myrapid/i, "Pengangkutan"],
+  [/rfid|\btoll?\b|smart ?tag|\belite\s*-|grab(?! ?food)|\bgocar\b|airasia ride|maxim|touch.?n.?go toll|plus|tol|parking|parkir|rapid ?kl|ktm|lrt|mrt|myrapid/i, "Pengangkutan"],
   [/shopee|lazada|tiktok shop|temu|zalora|amazon/i, "Belian dalam talian"],
-  [/klinik|clinic|farmasi|pharmacy|guardian|watsons|caring|hospital/i, "Kesihatan"]
+  [/klinik|clinic|farmasi|pharmacy|guardian|watson'?s|caring|hospital/i, "Kesihatan"]
 ];
 function kesanTransaksi(teks) {
   const t = String(teks || "").replace(/\s+/g, " ").trim();
@@ -1102,16 +1102,29 @@ const ST_ORDER = ["tng", "pbb", "mbb", "cimb"];
 const ST_MON = { jan: 1, feb: 2, mar: 3, mac: 3, apr: 4, may: 5, mei: 5, jun: 6, jul: 7, aug: 8, ogo: 8, sep: 9, oct: 10, okt: 10, nov: 11, dec: 12, dis: 12 };
 function stSource(text) {
   const t = String(text || "");
-  const pick = x => /touch\s*['’]?\s*n\s*['’]?\s*go\s*e-?wallet|tng\s*e-?wallet|tng\s*digital\s*sdn\s*bhd\s*\(?wallet/i.test(x) && !/maybank|cimb|public\s*(islamic|bank)/i.test(x) ? "tng"
+  const TNG = /touch\s*['’]?\s*n\s*['’]?\s*go\s*e-?wallet|tng\s*e-?wallet\s*(transaction|statement)|tng\s*wallet\s*transaction|tng\s*digital\s*sdn\s*bhd\s*\(?wallet/i;
+  const pick = x => TNG.test(x) && !/maybank|cimb|public\s*(islamic|bank)/i.test(x) ? "tng"
     : /public\s*islamic|public\s*bank|\bpbe\b|pb\s*engage/i.test(x) ? "pbb" : /maybank|malayan\s*banking|\bm2u\b/i.test(x) ? "mbb" : /\bcimb\b/i.test(x) ? "cimb" : null;
   const head = pick(t.split("\n").slice(0, 12).join("\n"));
-  const src = head || (/touch\s*['’]?\s*n\s*['’]?\s*go|tng\s*digital|tng\s*e-?wallet/i.test(t) ? "tng"
-    : /public\s*islamic|public\s*bank|\bpbe\b|pb\s*engage/i.test(t) ? "pbb"
+  // Nama bank dahulu (keterangan transaksi bank selalu ada "TNG"); CIMB Clicks tidak menulis "CIMB" dalam PDF.
+  const src = head || (/public\s*islamic|public\s*bank|\bpbe\b|pb\s*engage/i.test(t) ? "pbb"
     : /maybank|malayan\s*banking|\bm2u\b/i.test(t) ? "mbb"
-    : /\bcimb\b/i.test(t) ? "cimb" : "lain");
+    : /\bcimb\b|account\s*details\s*and\s*transaction\s*history/i.test(t) ? "cimb"
+    : TNG.test(t) || /touch\s*['’]?\s*n\s*['’]?\s*go\s*e-?wallet/i.test(t) ? "tng" : "lain");
   const hits = [/credit\s*limit|had\s*kredit/i, /minimum\s*(payment|due|amount)|bayaran\s*minimum/i, /card\s*(no|number)|no\.?\s*kad|nombor\s*kad/i, /payment\s*due\s*date|tarikh\s*(akhir|matang)\s*bayaran/i]
     .filter(r => r.test(t)).length;
-  return { src, card: src !== "tng" && hits >= 2 };
+  const cardOnly = /card\s*no/i.test(t) && /posting\s*date/i.test(t) && !/account\s*no/i.test(t);
+  return { src, card: src !== "tng" && (hits >= 2 || cardOnly) };
+}
+// Kunci nama pemegang akaun: perkataan sebelum BIN/BINTI/A/L/A/P (9 huruf pertama, kerana bank memotong nama).
+function stHolder(lines) {
+  const top = lines.slice(0, 60);
+  const lab = top.find(l => /account\s*holder|registered\s*name|nama\s*pemegang/i.test(l) && /\b(BIN|BINTI|BT|A\/L|A\/P)\b/.test(l));
+  for (const l of lab ? [lab, ...top] : top) {
+    const m = String(l).match(/\b([A-Z][A-Z'@.-]{3,})\s+(?:BIN|BINTI|BT|A\/L|A\/P)\b/);
+    if (m && !/^(ABDUL|ABD|MOHD|MOHAMAD|MOHAMMAD|MUHAMMAD|MUHD|NUR|NURUL|SITI|AHMAD)$/.test(m[1])) return m[1].slice(0, 9);
+  }
+  return "";
 }
 function stYmd(y, m, d) {
   if (!(m >= 1 && m <= 12 && d >= 1 && d <= 31)) return null;
@@ -1147,39 +1160,101 @@ function stRef(lines, today) {
   }
   return best ? new Date(best + "T00:00:00") : today;
 }
-const ST_AMT = /(?<![\d.,\/:])([+-])?\s?(?:RM|MYR)?\s?(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})(?![\d%])(?:\s?(CR|DR|Cr|Dr|\+|-)(?![A-Za-z\d]))?/g;
+const ST_AMT = /(?<![\d.,\/:])([+-])?\s?(RM|MYR)?\s?(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})(?![\d%])(?:\s?(CR|DR|Cr|Dr|\+|-)(?![A-Za-z\d]))?/g;
 function stAmounts(s) {
   const out = []; let m; ST_AMT.lastIndex = 0;
   while ((m = ST_AMT.exec(s))) {
-    const v = parseFloat(m[2].replace(/,/g, "") + "." + m[3]);
-    const mk = (m[4] || "").toUpperCase(), sign = m[1] === "-" || mk === "-" || mk === "DR" ? "out" : m[1] === "+" || mk === "+" || mk === "CR" ? "in" : null;
-    out.push({ v, sign, at: m.index, len: m[0].length });
+    const v = parseFloat(m[3].replace(/,/g, "") + "." + m[4]);
+    const mk = (m[5] || "").toUpperCase(), sign = m[1] === "-" || mk === "-" || mk === "DR" ? "out" : m[1] === "+" || mk === "+" || mk === "CR" ? "in" : null;
+    out.push({ v, sign, rm: !!m[2], at: m.index, len: m[0].length });
   }
   return out;
 }
 const ST_OPEN = /(balance\s*(b\/f|bf\b|brought\s*forward|from\s*previous)|opening\s*balance|beginning\s*balance|baki\s*(awal|dibawa|bawa)|previous\s*(statement\s*)?balance|baki\s*terdahulu)/i;
 const ST_SKIP = /(closing\s*balance|ending\s*balance|baki\s*akhir|\btotal\b|\bjumlah\b|subtotal|ledger\s*balance|available\s*balance)/i;
-const ST_NOISE = /(page\s*\d|\bhalaman\b|muka\s*surat|account\s*(no|number)|no\.?\s*akaun|customer\s*(service|care)|www\.|https?:|member\s*of|ahli\s*pidm|protected\s*by|dilindungi|^date\b|^tarikh\b|transaction\s*(date|history)|statement\s*(date|period)|penyata)/i;
+const ST_NOISE = /(computer\s*generated|system\s*generated|^note\s*:?$|^perhatian|^\(\d\)\s|page\s*\d|\bhalaman\b|muka\s*surat|account\s*(no|number)|no\.?\s*akaun|customer\s*(service|care)|www\.|https?:|member\s*of|ahli\s*pidm|protected\s*by|dilindungi|^date\b|^tarikh\b|transaction\s*(date|history)|statement\s*(date|period)|penyata)/i;
 const ST_FAIL = /\b(failed|unsuccessful|gagal|tidak berjaya|declined|cancel+ed|dibatalkan)\b/i;
 const ST_IN = /(\breload\b|receive|received|refund|cash ?back|\bcredit(ed)?\b|deposit|salary|\bgaji\b|payroll|inward|incoming|transfer\s*(fr|from)|\bfr\s*a\/c|interest|profit|hibah|dividen|dividend|earnings|reversal|bayaran balik|terima|masuk)/i;
-const ST_TRANSFER = /(\breload\b|top ?up|tambah nilai|own\s*(a\/c|account)|akaun sendiri|antara akaun|go\+\s*(cash ?in|cash ?out|transfer)|tng\s*digital|touch\s*['’]?\s*n\s*['’]?\s*go|tngd)/i;
-const ST_BILL = /(credit\s*card|kad\s*kredit|card\s*payment|bayaran\s*kad|cc\s*payment|card\s*bill)/i;
+const ST_TRANSFER = /(\breload\b|top ?up|tambah nilai|own\s*(a\/c|account)|akaun sendiri|antara akaun|go\+\s*(cash ?in|cash ?out|transfer)|to\s*go\+|e-?wallet\s*cash\s*out|tng\s*digital|touch\s*['’]?\s*n\s*['’]?\s*go|tngd)/i;
+const ST_WALLET = /(tng-?\s*e-?wallet|touch\s*['’]?\s*n\s*['’]?\s*go|tng\s*digital|\bboost\b|grab\s*pay|shopee\s*pay|big\s*pay)/i;
+const ST_BILL = /(credit\s*card|kad\s*kredit|card\s*payment|bayaran\s*kad|cc\s*payment|card\s*bill|cr\.?\s*card\s*pa?ym(en)?t)/i;
+const stLead = s => String(s).replace(/^(unposted|pending|belum\s*diposkan)\s+/i, "");
+// Bina baris transaksi dari kedudukan teks PDF. pages = [[{ y, segs: [{ x, x2, s }] }]] (y menurun ke bawah).
+// Sesetengah bank letak tarikh di TENGAH sel berbilang baris (PBB, CIMB): baris yang rapat (jurang < jurang antara
+// transaksi) dicantum menjadi satu transaksi, setiap lajur disusun atas → bawah. Jika susun atur rata (Maybank, TNG),
+// setiap baris kekal dan parseStatement menyambung baris keterangan seperti biasa.
+function stLayout(pages, today = new Date()) {
+  const out = [];
+  const anchor = l => !!stDate(stLead(l.text), today);
+  let lastG = 0;
+  for (const raw of pages) {
+    const L = raw.filter(l => l.segs && l.segs.length).map(l => ({ y: l.y, segs: [...l.segs].sort((a, b) => a.x - b.x) }))
+      .sort((a, b) => b.y - a.y);
+    L.forEach(l => { l.text = l.segs.map(g => g.s).join("   "); l.a = anchor(l); });
+    // jurang sempadan transaksi = min (jurang terbesar antara dua tarikh berturut-turut)
+    const idx = L.map((l, i) => l.a ? i : -1).filter(i => i >= 0);
+    let G = Infinity;
+    for (let k = 0; k + 1 < idx.length; k++) {
+      let mx = 0; for (let i = idx[k]; i < idx[k + 1]; i++) mx = Math.max(mx, L[i].y - L[i + 1].y);
+      G = Math.min(G, mx);
+    }
+    if (!isFinite(G)) G = lastG; else lastG = G;
+    const join = G ? G - 0.5 : 0;
+    const groups = [];
+    L.forEach((l, i) => { if (i && L[i - 1].y - l.y < join) groups[groups.length - 1].push(l); else groups.push([l]); });
+    groups.forEach((g, gi) => {
+      const anchors = g.filter(l => l.a);
+      if (g.length > 1 && anchors.length === 1) {
+        const a = anchors[0], first = a.segs[0];
+        // tarikh (dan tarikh kedua / masa) di depan baris tarikh
+        let t = stLead(first.s), lead = "";
+        const d1 = stDate(t, today); lead = t.slice(0, d1.len); t = t.slice(d1.len);
+        const tm = t.match(/^[\s,]*\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM)?/i); if (tm) { lead += tm[0]; t = t.slice(tm[0].length); }
+        const t2 = t.replace(/^\s+/, ""), d2 = stDate(t2, today); if (d2) { lead += " " + t2.slice(0, d2.len); t = t2.slice(d2.len); }
+        const segs = [];
+        for (const l of g) for (const sg of l.segs) segs.push({ x: sg.x, x2: Math.max(sg.x2, sg.x + 1), y: l.y, s: sg === first ? t.trim() : sg.s });
+        // lajur = segmen yang bertindih secara mendatar
+        const cols = [];
+        for (const sg of segs.filter(z => z.s)) {
+          const hit = cols.filter(c => sg.x < c.x2 + 1 && sg.x2 > c.x - 1);
+          const c = hit[0] || (cols.push({ x: sg.x, x2: sg.x2, items: [] }), cols[cols.length - 1]);
+          for (const h of hit.slice(1)) { c.items.push(...h.items); c.x = Math.min(c.x, h.x); c.x2 = Math.max(c.x2, h.x2); cols.splice(cols.indexOf(h), 1); }
+          c.items.push(sg); c.x = Math.min(c.x, sg.x); c.x2 = Math.max(c.x2, sg.x2);
+        }
+        cols.sort((p, q) => p.x - q.x);
+        out.push(lead.trim() + "   " + cols.map(c => c.items.sort((p, q) => q.y - p.y || p.x - q.x).map(z => z.s).join(" ")).join("   "));
+        out.push("");
+      } else g.forEach(l => out.push(l.text));
+      const nx = groups[gi + 1];
+      if (nx && G && g[g.length - 1].y - nx[0].y > G * 1.6) out.push("");
+    });
+    out.push("");
+  }
+  return out;
+}
 function parseStatement(lines, today = new Date()) {
-  lines = (lines || []).map(l => String(l).replace(/\s+/g, " ").trim()).filter(Boolean);
-  const { src, card } = stSource(lines.join("\n"));
-  const ref = stRef(lines, today);
+  // "" = pemisah (baris dicantum oleh stLayout / jurang besar): jangan sambung baris seterusnya.
+  lines = (lines || []).map(l => String(l).replace(/\s+/g, " ").replace(/(\d)\. (\d{2})(?![\d.])/g, "$1.$2").trim());
+  const textLines = lines.filter(Boolean);
+  const { src, card } = stSource(textLines.join("\n"));
+  const ref = stRef(textLines, today);
+  const holder = stHolder(textLines);
   const rows = []; let cur = null, openBal = null;
   const flush = () => { if (cur && cur.amts.length && !ST_FAIL.test(cur.text)) rows.push(cur); cur = null; };
-  for (const line of lines) {
+  for (const raw of lines) {
+    if (!raw) { if (cur) cur.extra = 99; continue; }
+    if (/^go\+\s*transaction\b/i.test(raw)) break;                 // TNG: bahagian GO+ (dana pelaburan) tidak direkod — pindahan sudah ada di dompet
+    const line = stLead(raw);
     const d = stDate(line, ref);
     if (d) {
       flush();
       let rest = line.slice(d.len).replace(/^[\s,]*\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM)?/i, "").trim();
-      const d2 = stDate(rest, ref); if (d2) rest = rest.slice(d2.len).trim();      // tarikh pos (kad kredit)
+      let date = d.date;
+      const d2 = stDate(rest, ref); if (d2) { rest = rest.slice(d2.len).trim(); if (d2.date < date) date = d2.date; }  // tarikh pos vs tarikh transaksi → guna yang lebih awal
       const a = stAmounts(rest);
       if (ST_OPEN.test(rest)) { if (a.length) openBal = a[a.length - 1].v; continue; }
       if (ST_SKIP.test(rest)) continue;
-      cur = { date: d.date, text: rest, amts: a, extra: 0 };
+      cur = { date, text: rest, amts: a, extra: 0 };
     } else if (ST_OPEN.test(line)) { const a = stAmounts(line); if (a.length && !rows.length) openBal = a[a.length - 1].v; }
     else if (cur && cur.extra < 3 && !ST_NOISE.test(line) && !ST_SKIP.test(line)) {
       const a = stAmounts(line);
@@ -1190,7 +1265,7 @@ function parseStatement(lines, today = new Date()) {
   flush();
   // jumlah & baki
   for (const r of rows) {
-    const a = r.amts;
+    const a = r.amts.some(x => x.rm) ? r.amts.filter(x => x.rm) : r.amts;   // ada "RM"/"MYR" → abaikan jumlah mata wang asing (USD 2.80)
     if (card || a.length === 1) { r.amt = a[a.length - 1]; r.bal = null; }
     else { r.amt = a[0]; r.bal = a[a.length - 1].v; }
     r.type = null;
@@ -1205,15 +1280,22 @@ function parseStatement(lines, today = new Date()) {
   const delta = (cur, prev, r) => { if (prev == null) return; const dd = cur - prev; if (Math.abs(Math.abs(dd) - r.amt.v) < 0.015) r.type = dd > 0 ? "in" : "out"; };
   if (B.length && fwd >= rev) B.forEach((r, i) => delta(r.bal, i ? B[i - 1].bal : openBal, r));
   else if (B.length) B.forEach((r, i) => delta(r.bal, i + 1 < B.length ? B[i + 1].bal : openBal, r));
+  // Kad: jika belanja bertanda "-", jumlah tanpa tanda = bayaran (cth. PBB "-RM 8.20" vs "RM 200.00").
+  const cardSigned = card && rows.some(r => r.amt.sign === "out");
   const out = [];
   for (const r of rows) {
-    let type = r.type || r.amt.sign || (card ? "out" : null);
+    let type = r.type || r.amt.sign || (card ? (cardSigned || /payment\s*rec|thank\s*you|terima\s*kasih/i.test(r.text) ? "in" : "out") : null);
     if (!type) type = ST_IN.test(r.text) ? "in" : "out";
     let desc = r.text;
     for (const a of [...r.amts].sort((x, y) => y.at - x.at)) if (a.at < desc.length) desc = desc.slice(0, a.at) + " " + desc.slice(a.at + a.len);
-    desc = desc.replace(/\b(success(ful)?|berjaya|completed|selesai)\b/gi, " ").replace(/\s+/g, " ").replace(/^[\s\-·|:]+|[\s\-·|:]+$/g, "").slice(0, 90) || "Transaksi";
-    const transfer = !card && ST_TRANSFER.test(r.text) && !(src === "tng" && type === "out" && !/reload|go\+|transfer to own/i.test(r.text));
-    out.push({ date: r.date, desc, amount: Math.round(r.amt.v * 100) / 100, type, bal: r.bal, transfer, bill: !card && type === "out" && ST_BILL.test(r.text) });
+    desc = desc.replace(/\b(success(ful)?|berjaya|completed|selesai)\b/gi, " ")
+      .replace(/\b\d{1,2}\/\d{1,2}\/\d{2,4}\s+\d{1,2}:\d{2}\s*(AM|PM)?/gi, " ")
+      .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}[0-9a-f-]*/gi, " ").replace(/[A-Za-z0-9+\/]{24,}={0,2}/g, " ").replace(/\b(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{9,}={0,2}/g, " ").replace(/\b\d{3,}\b/g, " ").replace(/\b(NO|REF\s*NO)\s*:\s*(?=\s|$)/gi, " ").replace(/\s+/g, " ").replace(/^[\s\-·|:]+|[\s\-·|:]+$/g, "").slice(0, 90) || "Transaksi";
+    const bill = !card && type === "out" && ST_BILL.test(r.text);
+    const own = !!holder && new RegExp("\\b" + holder.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i").test(r.text);
+    const transfer = card ? type === "out" && ST_WALLET.test(r.text)                       // kad → tambah nilai e-wallet
+      : !bill && (own || (ST_TRANSFER.test(src === "tng" ? r.text.replace(/tngd|tng\s*digital|touch\s*['’]?\s*n\s*['’]?\s*go/gi, " ") : r.text) && !(src === "tng" && type === "out" && !/reload|go\+|transfer to own/i.test(r.text))));
+    out.push({ date: r.date, desc, amount: Math.round(r.amt.v * 100) / 100, type, bal: r.bal, transfer, bill });
   }
   const dates = out.map(r => r.date).sort();
   return { src, card, rows: out, from: dates[0] || "", to: dates[dates.length - 1] || "" };
@@ -1228,6 +1310,7 @@ function stCat(S, r, card) {
   if (k) { const hit = [...S.tx, ...S.cardTx].filter(t => t.mkey === k && t.cat).pop(); if (hit) return hit.cat; }
   for (const [re, c] of N_KATEGORI) if (re.test(r.desc)) return c;
   if (/finance charge|late (payment )?(charge|fee)|caj|service tax|annual fee|yuran tahunan/i.test(r.desc)) return "Caj kad";
+  if (/duitnow\s*qr|\bqr\b/i.test(r.desc)) return "Lain-lain";                    // bayaran QR kedai — pengguna pilih kategori, app ingat
   if (/duitnow|transfer|\bibg\b|ibft|instant|pindahan|\btrf\b/i.test(r.desc)) return "Pindahan wang";
   return "Lain-lain";
 }
@@ -1244,12 +1327,12 @@ function planStatementImport(S, p) {
       const pool = p.card ? S.cardTx.filter(t => (t.type === "bayar") === (r.type === "in")) : S.tx.filter(t => t.type === r.type);
       if (pool.some(t => !String(t.id).startsWith("st-") && Math.abs((Number(t.amount) || 0) - r.amount) < 0.005 && Math.abs(stDayDiff(t.date, r.date)) <= 1)) status = "mungkin";
     }
-    return { id, row: r, status, include: status === "baru" && !r.transfer, cat: stCat(S, r, p.card) };
+    return { id, row: r, status, include: status === "baru" && (!r.transfer || p.card), cat: p.card && r.transfer ? "Tambah nilai e-wallet" : stCat(S, r, p.card) };
   });
 }
 function stRecord(it, p, cardId) {
   const r = it.row, note = r.desc;
-  if (p.card) return { list: "cardTx", rec: { id: it.id, cardId, date: r.date, type: r.type === "in" ? "bayar" : "belanja", amount: r.amount, cat: r.type === "in" ? "" : it.cat, note, mkey: stKey(r.desc), acct: p.src } };
+  if (p.card) return { list: "cardTx", rec: { id: it.id, cardId, date: r.date, type: r.type === "in" ? "bayar" : r.transfer ? "pindah" : "belanja", amount: r.amount, cat: r.type === "in" ? "" : it.cat, note, mkey: stKey(r.desc), acct: p.src } };
   return { list: "tx", rec: { id: it.id, date: r.date, type: r.type, cat: it.cat, amount: r.amount, note: note + " · " + (ST_SRC[p.src] || p.src), mkey: stKey(r.desc), acct: p.src } };
 }
 // Status upload minggu ini (minggu bermula Isnin).
@@ -1260,6 +1343,29 @@ function weekStatus(S, today) {
     const ups = (S.uploads || []).filter(u => u.src === src).sort((a, b) => a.at - b.at);
     const last = ups[ups.length - 1] || null;
     return { src, last, ok: !!last && last.at >= ws };
+  });
+}
+// Item teks pdf.js → baris { y, segs }. Teks diputar (cth. TNG landskap) ditukar ke koordinat arah bacaan.
+function pdfRows(items) {
+  const rows = [];
+  for (const it of items) {
+    if (!it.str || !it.str.trim()) continue;
+    const [a, b, , , e, f] = it.transform, n = Math.hypot(a, b) || 1, dx = a / n, dy = b / n;
+    const x = e * dx + f * dy, y = f * dx - e * dy;
+    let r = rows.find(r => Math.abs(r.y - y) < 3);
+    if (!r) rows.push(r = { y, parts: [] });
+    r.parts.push({ x, s: it.str, w: it.width || 0 });
+  }
+  return rows.map(r => {
+    r.parts.sort((p, q) => p.x - q.x);
+    const segs = [];
+    for (const q of r.parts) {
+      const g = segs[segs.length - 1];
+      if (g && q.x - g.x2 <= 12) { g.s += (q.x - g.x2 > 1.5 ? " " : "") + q.s; g.x2 = Math.max(g.x2, q.x + q.w); }
+      else segs.push({ x: q.x, x2: q.x + q.w, s: q.s });
+    }
+    segs.forEach(g => g.s = g.s.trim());
+    return { y: r.y, segs };
   });
 }
 // @logic-end
@@ -2753,26 +2859,12 @@ async function pdfLines(file) {
     const pw = prompt(trS(reason === 2 ? "Kata laluan salah. Cuba lagi — kata laluan PDF:" : "PDF ini berkata laluan. Masukkan kata laluan (cth. tarikh lahir / No. IC):", true) + "\n" + file.name);
     if (pw === null) task.destroy(); else cb(pw);
   };
-  const doc = await task.promise, out = [];
+  const doc = await task.promise, pages = [];
   for (let i = 1; i <= doc.numPages; i++) {
     const tc = await (await doc.getPage(i)).getTextContent();
-    const rows = [];
-    for (const it of tc.items) {
-      if (!it.str || !it.str.trim()) continue;
-      const yy = it.transform[5], x = it.transform[4];
-      let r = rows.find(r => Math.abs(r.y - yy) < 3);
-      if (!r) rows.push(r = { y: yy, parts: [] });
-      r.parts.push({ x, s: it.str, w: it.width || 0 });
-    }
-    rows.sort((a, b) => b.y - a.y);
-    for (const r of rows) {
-      r.parts.sort((a, b) => a.x - b.x);
-      let line = "", end = null;
-      for (const q of r.parts) { line += (end === null ? "" : q.x - end > 12 ? "   " : q.x - end > 1.5 ? " " : "") + q.s; end = q.x + q.w; }
-      out.push(line.trim());
-    }
+    pages.push(pdfRows(tc.items));
   }
-  return out;
+  return stLayout(pages, today());
 }
 async function readStatements(files) {
   UP = { files: [], busy: true, err: "" }; render();
