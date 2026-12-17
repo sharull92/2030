@@ -145,6 +145,12 @@ nav.tabs button i{width:min(56px,100%)}
 .is-hid{display:none!important}
 .colhead{display:flex;align-items:center;gap:8px}
 .colhead > h2,.colhead > h3{margin:0;flex:1;min-width:0}
+.wkhead{padding:0!important;border:0!important}
+.wkbtn{display:flex;align-items:flex-start;gap:8px;width:100%;text-align:left;background:var(--sunken);border:0;border-radius:12px;padding:10px 12px!important;margin-top:10px;font:inherit;color:inherit;cursor:pointer}
+.wkbtn .wkc{flex:none;width:1em;font-size:15px;line-height:1.4;color:var(--primary,#2346D8)}
+.wkbtn .grow{min-width:0}
+.wkbtn .wksum{display:block;margin-top:2px}
+li[data-wk][hidden]{display:none!important}
 .colbtn{flex:none;min-width:34px;min-height:30px;padding:2px 8px!important;font-size:15px;line-height:1;border-radius:999px}
 section.card.is-collapsed .colhead{margin-bottom:0}
 #fab{position:fixed;right:16px;bottom:calc(80px + env(safe-area-inset-bottom));height:60px;min-height:60px;padding:0 22px 0 18px;border-radius:999px;border:0;background:var(--primary);color:var(--on-primary);font-size:16px;font-weight:700;display:inline-flex;align-items:center;gap:8px;box-shadow:var(--shadow-raised);z-index:15}
@@ -2082,6 +2088,36 @@ const withMonthHeads = (rows, all, item) => rows.map((r, i) => {
   return head + item(r);
 }).join("");
 
+// Senarai transaksi dikumpul ikut minggu (Isnin–Ahad) dengan tajuk ▾/▸ + ringkasan Masuk/Keluar.
+// Keadaan buka/tutup ikut peranti; lalai: minggu terkini dibuka, lain ditutup.
+let WK = (() => { try { return JSON.parse(localStorage.getItem("pelan2030:wk") || "{}") || {}; } catch { return {}; } })();
+const saveWK = () => { try { localStorage.setItem("pelan2030:wk", JSON.stringify(WK)); } catch {} };
+const wkKey = s => { const [y, m, d] = String(s).split("-").map(Number); return ymd(weekStart(new Date(y, m - 1, d))); };
+function wkLabel(k) {
+  const [y, m, d] = k.split("-").map(Number), a = new Date(y, m - 1, d), b = new Date(y, m - 1, d + 6);
+  const B = x => BULAN[x.getMonth()];
+  return a.getFullYear() !== b.getFullYear() ? `${a.getDate()} ${B(a)} ${a.getFullYear()} – ${b.getDate()} ${B(b)} ${b.getFullYear()}`
+    : a.getMonth() !== b.getMonth() ? `${a.getDate()} ${B(a)} – ${b.getDate()} ${B(b)} ${b.getFullYear()}` : `${a.getDate()} – ${b.getDate()} ${B(b)} ${b.getFullYear()}`;
+}
+// rows disusun terbaru dahulu; inF/outF = jumlah masuk/keluar bagi baris (0 jika tidak dikira)
+function withWeekHeads(rows, all, item, inF, outF) {
+  const groups = [];
+  for (const r of rows) {
+    const m = pk(S, r.date), k = wkKey(r.date), g = groups[groups.length - 1];
+    if (g && g.k === k && g.m === m) g.rows.push(r); else groups.push({ k, m, rows: [r] });
+  }
+  return groups.map((g, i) => {
+    const id = g.k + "|" + g.m, open = id in WK ? WK[id] : i === 0;
+    const tin = sum(g.rows, inF), tout = sum(g.rows, outF);
+    const mh = all && (i === 0 || groups[i - 1].m !== g.m) ? `<li class="small muted" style="padding-top:14px;font-weight:600">${fmtYM(g.m)}</li>` : "";
+    return mh + `<li class="wkhead"><button type="button" class="wkbtn" data-act="wk" data-key="${id}" aria-expanded="${open}">
+      <span class="wkc" aria-hidden="true">${open ? "▾" : "▸"}</span>
+      <span class="grow"><b>${wkLabel(g.k)}</b><span class="small muted"> · ${g.rows.length} transaksi</span>
+      <span class="wksum small">${tin ? `<span>Masuk</span> <b class="pos">+${RM(tin)}</b>` : ""}${tin && tout ? " · " : ""}${tout ? `<span>Keluar</span> <b class="neg">−${RM(tout)}</b>` : ""}${tin && tout ? ` · <span>Bersih</span> <b class="${tin - tout >= 0 ? "pos" : "neg"}">${RM(tin - tout)}</b>` : ""}</span></span></button></li>`
+      + g.rows.map(r => item(r).replace(/^<li/, `<li data-wk="${id}"${open ? "" : " hidden"}`)).join("");
+  }).join("");
+}
+
 let reportMonth = pkNow(S, new Date());
 function reportHTML(r) {
   const R = n => "RM " + (Number(n) || 0).toLocaleString("ms-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -2295,11 +2331,13 @@ function vKewangan(only) {
     ${txMonth ? "" : `<p class="small muted" style="margin:0 0 6px">Semua bulan · ${rows.length} transaksi</p>`}
     ${txPay === "kad" ? `<div class="grid2">${stat("Belanja kad", RM(tout), "neg")}${stat("Belum bayar", RM(sum(rows.filter(r => r._card), r => { const a = alloc[r.id]; return a ? a.owed || 0 : 0; })), "neg")}</div>`
       : `<div class="grid3">${stat("Masuk", RM(tin), "pos")}${stat("Keluar", RM(tout), "neg")}${stat(txPay ? "Baki tunai" : "Bersih", RM(tin - tout), tin - tout >= 0 ? "pos" : "neg")}</div>`}
-    ${rows.length ? `<ul class="list" style="margin-top:8px">${withMonthHeads(rows, !txMonth, r => r._card
+    ${rows.length ? `<div class="row between" style="margin-top:8px"><span class="small muted">Ikut minggu (Isnin–Ahad)</span><span class="row" style="gap:6px"><button type="button" class="ghost sm" data-act="wkall" data-v="1">Buka semua</button><button type="button" class="ghost sm" data-act="wkall" data-v="0">Tutup semua</button></span></div>
+    <ul class="list wklist" style="margin-top:4px">${withWeekHeads(rows, !txMonth, r => r._card
       ? `<li><div class="grow"><div>${esc(r.cat)}${r.note ? ` <span class="muted small">· ${esc(r.note)}</span>` : ""}</div><div class="small muted">${fmtD(r.date)} · 💳 ${esc(cardName(r.cardId))}${r.acct ? " " + acctTag(r.acct) : ""}</div><div style="margin-top:4px">${payPill(alloc[r.id])}</div></div>
       <span class="num neg">−${RM(r.amount)}</span>${del("cardTx", r.id)}</li>`
       : `<li><div class="grow"><div>${esc(r.cat)}${r.note ? ` <span class="muted small">· ${esc(r.note)}</span>` : ""}</div><div class="small muted">${fmtD(r.date)}${r.acct ? " " + acctTag(r.acct) : ""}${isBill(r) ? (txPay === "tunai" ? " · bayar bil kad (ditolak dari tunai)" : " · bayar bil kad (tidak dikira dalam Keluar)") : ""}</div></div>
-      <span class="num ${r.type === "in" ? "pos" : isBill(r) ? "muted" : "neg"}">${r.type === "in" ? "+" : "−"}${RM(r.amount)}</span>${del("tx", r.id)}</li>`)}</ul>` : `<p class="empty">${txMonth ? "Tiada transaksi untuk " + fmtYM(txMonth) : "Belum ada transaksi"}.</p>`}
+      <span class="num ${r.type === "in" ? "pos" : isBill(r) ? "muted" : "neg"}">${r.type === "in" ? "+" : "−"}${RM(r.amount)}</span>${del("tx", r.id)}</li>`,
+      r => !r._card && r.type === "in" ? r.amount : 0, r => r._card || (r.type === "out" && (txPay === "tunai" || !isBill(r))) ? r.amount : 0)}</ul>` : `<p class="empty">${txMonth ? "Tiada transaksi untuk " + fmtYM(txMonth) : "Belum ada transaksi"}.</p>`}
     <form class="add" data-form="tx">
       <label>Tarikh<input name="date" type="date" value="${ymd(t)}" required></label>
       <label>Jenis<select name="type"><option value="out">Keluar</option><option value="in">Masuk</option></select></label>
@@ -3297,6 +3335,16 @@ document.addEventListener("click", e => {
       break;
     }
     case "pdf": exportPDF(); break;
+    case "wk": {
+      const k = b.dataset.key, open = b.getAttribute("aria-expanded") !== "true"; WK[k] = open; saveWK();
+      b.setAttribute("aria-expanded", open); b.querySelector(".wkc").textContent = open ? "▾" : "▸";
+      b.closest("ul").querySelectorAll(`li[data-wk="${k}"]`).forEach(li => li.hidden = !open); break;
+    }
+    case "wkall": {
+      const open = b.dataset.v === "1", ul = b.closest("section").querySelector("ul.wklist"); if (!ul) break;
+      ul.querySelectorAll(".wkbtn").forEach(x => { WK[x.dataset.key] = open; x.setAttribute("aria-expanded", open); x.querySelector(".wkc").textContent = open ? "▾" : "▸"; });
+      ul.querySelectorAll("li[data-wk]").forEach(li => li.hidden = !open); saveWK(); break;
+    }
     case "collapse": { const k = b.dataset.key; HIDDEN.has(k) ? HIDDEN.delete(k) : HIDDEN.add(k); saveHidden(); applyCollapse(b.closest("section.card")); break; }
     case "showall": HIDDEN.clear(); saveHidden(); render(); toast("Semua bahagian dipaparkan semula"); break;
     case "auditpick": document.getElementById("auditFile").click(); break;

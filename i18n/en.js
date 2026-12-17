@@ -3,6 +3,9 @@
 // Nama kategori, nama kad & nota pengguna sengaja TIDAK diterjemah.
 window.I18N_EN = {
 exact: {
+    "Ikut minggu (Isnin–Ahad)": "By week (Mon–Sun)",
+    "Buka semua": "Expand all",
+    "Tutup semua": "Collapse all",
     "Reset rekod kewangan: padam semua transaksi, rekod kad kredit dan sejarah upload — untuk upload semula statement dari awal. Pelan, tetapan, kad, komitmen, hutang, bajet dan simpanan emas/ASB/Tabung Haji dikekalkan.": "Reset financial records: delete all transactions, credit card records and upload history — to re-upload statements from the start. Plan, settings, cards, commitments, debts, budgets and gold/ASB/Tabung Haji savings are kept.",
     "Reset rekod kewangan": "Reset financial records",
     "Pulihkan rekod sebelum reset": "Restore records from before reset",
