@@ -2047,6 +2047,7 @@ function vRingkasan() {
 
   <section class="card">
     <h2>Peringatan bayaran (14 hari)</h2>
+    <button type="button" class="ghost sm" data-tab="hutang" data-goto="komitmen" style="margin:-4px 0 6px">✎ Tambah / ubah peringatan</button>
     ${up.length ? `<ul class="list">${up.map(u => `<li><div class="grow"><div>${esc(u.name)}</div>
       <div class="small ${u.diff < 0 ? "neg" : "muted"}">${fmtD(u.due)} · ${u.diff < 0 ? "lewat " + (-u.diff) + " hari" : u.diff === 0 ? "hari ini" : "dalam " + u.diff + " hari"}</div></div>
       <span class="num">${RM(u.amount)}</span><button class="sm" data-act="pay" data-key="${u.key}" data-id="${u.id}" data-kind="${u.kind}" data-amt="${u.amount}" data-name="${esc(u.name)}" data-due="${u.due}">Dah bayar</button></li>`).join("")}</ul>`
@@ -2496,13 +2497,21 @@ function vKad() {
   </section>` : ""}`;
 }
 
+let editRem = ""; // id komitmen/hutang yang sedang diubah
 function vHutang() {
   const c = calc(S), t = today();
   const debts = [...S.debts].sort((a, b) => (Number(b.rate) || 0) - (Number(a.rate) || 0));
   return vKad() + `
-  <section class="card">
+  <section class="card" id="komitmen">
     <div class="row between"><h2>Komitmen bulanan</h2>${dsrPill(c)}</div>
-    ${S.commitments.length ? `<ul class="list">${S.commitments.map(x => `<li><div class="grow"><div>${esc(x.name)}</div><div class="small muted">Bayar setiap ${x.day || "—"} haribulan</div></div><span class="num">${RM(x.amount)}</span>${del("commitments", x.id)}</li>`).join("")}</ul>` : `<p class="empty">Tiada komitmen.</p>`}
+    <p class="small muted" style="margin:0 0 6px">Senarai ini menjadi peringatan bayaran di Utama. Tekan ✎ untuk ubah.</p>
+    ${S.commitments.length ? `<ul class="list">${S.commitments.map(x => `<li><div class="grow"><div>${esc(x.name)}</div><div class="small muted">Bayar setiap ${x.day || "—"} haribulan</div></div><span class="num">${RM(x.amount)}</span><span style="display:flex;flex:none;align-items:center"><button type="button" class="ghost sm" data-act="editrem" data-id="${x.id}" aria-label="Ubah">✎</button>${del("commitments", x.id)}</span></li>
+      ${editRem === x.id ? `<li class="editrow"><form class="add" data-form="commitedit" data-id="${x.id}" style="width:100%;margin:0">
+        <label>Nama<input name="name" required value="${esc(x.name)}"></label>
+        <label>Jumlah (RM)<input name="amount" type="number" inputmode="decimal" min="0" step="0.01" required value="${x.amount}"></label>
+        <label>Hari bayar<input name="day" type="number" min="1" max="31" required value="${x.day || ""}"></label>
+        <div class="row" style="grid-column:1/-1"><button type="button" data-act="editrem" data-id="">Batal</button><button class="primary">Simpan</button></div>
+      </form></li>` : ""}`).join("")}</ul>` : `<p class="empty">Tiada komitmen.</p>`}
     <form class="add" data-form="commitment">
       <label>Nama<input name="name" required placeholder="cth. Sewa rumah"></label>
       <label>Jumlah (RM)<input name="amount" type="number" inputmode="decimal" min="0" step="0.01" required></label>
@@ -2521,7 +2530,14 @@ function vHutang() {
         <div class="grow" style="flex:1;min-width:0"><div>${esc(d.name)} · <span class="muted">${d.rate}%</span></div>
         <div class="small ${end ? "muted" : "neg"}">${end ? `Selesai ≈ ${end} (${n} bulan)` : "Bayaran tidak menampung faedah"} · hari ${d.day || "—"}</div>
         <div class="row small" style="margin-top:4px"><label style="display:flex;align-items:center;gap:6px">Baki <input type="number" inputmode="decimal" min="0" step="0.01" value="${d.balance}" data-act="debtbal" data-id="${d.id}" style="width:120px"></label></div></div>
-        <span class="num">${RM(d.payment)}</span>${del("debts", d.id)}</li>`;
+        <span class="num">${RM(d.payment)}</span><span style="display:flex;flex:none;align-items:center"><button type="button" class="ghost sm" data-act="editrem" data-id="${d.id}" aria-label="Ubah">✎</button>${del("debts", d.id)}</span></li>
+        ${editRem === d.id ? `<li class="editrow" style="padding:6px 0 12px"><form class="add" data-form="debtedit" data-id="${d.id}" style="width:100%;margin:0">
+          <label>Nama<input name="name" required value="${esc(d.name)}"></label>
+          <label>Faedah setahun (%)<input name="rate" type="number" inputmode="decimal" min="0" step="0.01" required value="${d.rate}"></label>
+          <label>Bayaran sebulan (RM)<input name="payment" type="number" inputmode="decimal" min="0" step="0.01" required value="${d.payment}"></label>
+          <label>Hari bayar<input name="day" type="number" min="1" max="31" value="${d.day || ""}"></label>
+          <div class="row" style="grid-column:1/-1"><button type="button" data-act="editrem" data-id="">Batal</button><button class="primary">Simpan</button></div>
+        </form></li>` : ""}`;
     }).join("")}</ol>
     <p class="small muted">Tip: bayar minimum untuk semua, lebihan dimasukkan ke hutang #1.</p>` : `<p class="empty">Tiada hutang. 👏</p>`}
     <form class="add" data-form="debt">
@@ -3361,6 +3377,8 @@ document.addEventListener("submit", e => {
       Object.assign(S.asb, { have: num(d.asbHave), s1: num(d.s1), s1by: d.s1by || S.asb.s1by });
       Object.assign(S.th, { have: num(d.thHave), target: num(d.thTarget), by: d.thBy || S.th.by });
       S.savings = num(d.savings); toast("Disimpan"); break;
+    case "commitedit": { const x = S.commitments.find(c => c.id === f.dataset.id); if (x) Object.assign(x, { name: d.name.trim(), amount: num(d.amount), day: num(d.day) }); editRem = ""; toast("Disimpan"); break; }
+    case "debtedit": { const x = S.debts.find(c => c.id === f.dataset.id); if (x) Object.assign(x, { name: d.name.trim(), rate: num(d.rate), payment: num(d.payment), day: num(d.day) }); editRem = ""; toast("Disimpan"); break; }
     case "commitment": S.commitments.push({ id: uid(), name: d.name.trim(), amount: num(d.amount), day: num(d.day) }); break;
     case "debt": S.debts.push({ id: uid(), name: d.name.trim(), balance: num(d.balance), rate: num(d.rate), payment: num(d.payment), day: num(d.day) }); break;
     case "goal": S.goals.push({ id: uid(), year: num(d.year), area: d.area, title: d.title.trim(), done: false, ...(d.when ? { when: d.when } : {}) }); break;
@@ -3424,6 +3442,7 @@ document.addEventListener("click", e => {
         });
       }
     } break;
+    case "editrem": editRem = b.dataset.id || ""; render(); break;
     case "pay": {
       // Peringatan sahaja: tanda sudah bayar bulan ini (tiada transaksi dicipta — duit sebenar datang dari upload statement).
       const key = b.dataset.key, amt = num(b.dataset.amt), d = b.dataset.kind === "hutang" ? S.debts.find(x => x.id === id) : null, oldBal = d ? d.balance : null;

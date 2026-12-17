@@ -3,6 +3,9 @@
 // Nama kategori, nama kad & nota pengguna sengaja TIDAK diterjemah.
 window.I18N_EN = {
 exact: {
+    "Senarai ini menjadi peringatan bayaran di Utama. Tekan ✎ untuk ubah.": "This list becomes the payment reminders on Home. Tap ✎ to edit.",
+    "✎ Tambah / ubah peringatan": "✎ Add / edit reminders",
+    "Ubah": "Edit",
     "{x} ditanda sudah bayar": "{x} marked as paid",
     "Tukar gambar": "Change photo",
     "Upload gambar profil": "Upload profile photo",
