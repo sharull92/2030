@@ -10,7 +10,7 @@ Bahasa antara muka: **Bahasa Melayu**. Mata wang: **RM** (`ms-MY`).
 
 ## Reka bentuk Dis 2026 (semasa) — log masuk wajib + upload statement mingguan
 - **Nav bawah:** `TABS` = Utama · Transaksi · **Upload** (butang tengah `.up`) · Pelan · Saya. Sub-tab `SUB` (localStorage `pelan2030:sub`) melalui `subTabs()` / `data-sub`:
-  - Transaksi = Senarai (`vKewangan(["tx"])` + carian `txQ` + cip akaun `txAcct` TNG/PBB/Maybank/CIMB/Kad/Manual) — senarai dikumpul ikut minggu Isnin–Ahad (`withWeekHeads`: tajuk ▾/▸ + Masuk/Keluar/Bersih minggu; buka/tutup ikut peranti `localStorage["pelan2030:wk"]`, lalai minggu terkini dibuka; "Buka semua/Tutup semua"), Kad & hutang (`vHutang`), Bajet.
+  - Transaksi = Senarai (`vKewangan(["tx"])` + carian `txQ` + cip akaun `txAcct` TNG/PBB/Maybank/CIMB/Kad/Manual) — senarai dikumpul ikut minggu Isnin–Ahad (`withWeekHeads`: tajuk ▾/▸ + Masuk/Keluar/Bersih minggu; buka/tutup ikut peranti `localStorage["pelan2030:wk"]`, lalai minggu terkini dibuka; "Buka semua/Tutup semua"). Nama kategori dalam senarai = butang `catBtn` (✎; "Lain-lain" berwarna biru) → panel `#sheet` "Tukar kategori" (`openCat`/`renderCat`, keadaan `C`): cip kategori sedia ada (★ = ada bajet, `catChoices`), taip kategori baru + bajet bulanan pilihan, "Tukar juga N transaksi lain dari kedai yang sama" (`sameShop` ikut `mkey`), Undo, Kad & hutang (`vHutang`), Bajet.
   - Pelan = Pelan 2030 (`vPelan`), Simpanan (`vKewangan(["gold","emergency"])`), Niaga.
   - Saya = profil + Log keluar + `vKewangan(["reports","incomes"])` + `vTetapan`.
   - `vKewangan(only)` dipecah ikut penanda `<!--§key-->` (reports, budget, incomes, tx, gold, emergency).

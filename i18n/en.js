@@ -3,6 +3,18 @@
 // Nama kategori, nama kad & nota pengguna sengaja TIDAK diterjemah.
 window.I18N_EN = {
 exact: {
+    "Tukar kategori": "Change category",
+    "Pilih kategori sedia ada · ★ = ada bajet": "Pick an existing category · ★ = has budget",
+    "Atau taip kategori baru": "Or type a new category",
+    "cth. Sedekah, Parking, Duit kerja": "e.g. Charity, Parking, Work money",
+    "Bajet bulanan untuk kategori ini (RM) — pilihan": "Monthly budget for this category (RM) — optional",
+    "kosongkan jika tiada bajet": "leave empty for no budget",
+    "★ Kategori ini sudah ada bajet — belanja akan dikira dalam bajet tersebut.": "★ This category already has a budget — spending will count toward it.",
+    "Tukar juga {n} transaksi lain dari kedai yang sama": "Also change {n} other transactions from the same shop",
+    "Upload statement akan datang akan ingat kategori ini untuk kedai yang sama.": "Future statement uploads will remember this category for the same shop.",
+    "Kategori ditukar ke {c}": "Category changed to {c}",
+    "bajet": "budget",
+    "Isi nama kategori": "Enter a category name",
     "Ikut minggu (Isnin–Ahad)": "By week (Mon–Sun)",
     "Buka semua": "Expand all",
     "Tutup semua": "Collapse all",

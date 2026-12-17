@@ -145,6 +145,11 @@ nav.tabs button i{width:min(56px,100%)}
 .is-hid{display:none!important}
 .colhead{display:flex;align-items:center;gap:8px}
 .colhead > h2,.colhead > h3{margin:0;flex:1;min-width:0}
+.catbtn{display:inline;background:none;border:0;padding:0!important;min-height:0;font:inherit;font-weight:600;color:inherit;cursor:pointer;text-align:left;border-bottom:1px dashed var(--line-strong);border-radius:0}
+.catbtn span{font-size:.8em;color:var(--muted)}
+.catbtn.other{color:var(--primary,#2346D8);border-bottom-color:var(--primary,#2346D8)}
+.catinfo{display:flex;gap:10px;align-items:flex-start;background:var(--sunken);border-radius:12px;padding:10px 12px}
+.catinfo .grow{min-width:0;overflow-wrap:anywhere}
 .wkhead{padding:0!important;border:0!important}
 .wkbtn{display:flex;align-items:flex-start;gap:8px;width:100%;text-align:left;background:var(--sunken);border:0;border-radius:12px;padding:10px 12px!important;margin-top:10px;font:inherit;color:inherit;cursor:pointer}
 .wkbtn .wkc{flex:none;width:1em;font-size:15px;line-height:1.4;color:var(--primary,#2346D8)}
@@ -2333,9 +2338,9 @@ function vKewangan(only) {
       : `<div class="grid3">${stat("Masuk", RM(tin), "pos")}${stat("Keluar", RM(tout), "neg")}${stat(txPay ? "Baki tunai" : "Bersih", RM(tin - tout), tin - tout >= 0 ? "pos" : "neg")}</div>`}
     ${rows.length ? `<div class="row between" style="margin-top:8px"><span class="small muted">Ikut minggu (Isnin–Ahad)</span><span class="row" style="gap:6px"><button type="button" class="ghost sm" data-act="wkall" data-v="1">Buka semua</button><button type="button" class="ghost sm" data-act="wkall" data-v="0">Tutup semua</button></span></div>
     <ul class="list wklist" style="margin-top:4px">${withWeekHeads(rows, !txMonth, r => r._card
-      ? `<li><div class="grow"><div>${esc(r.cat)}${r.note ? ` <span class="muted small">· ${esc(r.note)}</span>` : ""}</div><div class="small muted">${fmtD(r.date)} · 💳 ${esc(cardName(r.cardId))}${r.acct ? " " + acctTag(r.acct) : ""}</div><div style="margin-top:4px">${payPill(alloc[r.id])}</div></div>
+      ? `<li><div class="grow"><div>${catBtn("cardTx", r)}${r.note ? ` <span class="muted small">· ${esc(r.note)}</span>` : ""}</div><div class="small muted">${fmtD(r.date)} · 💳 ${esc(cardName(r.cardId))}${r.acct ? " " + acctTag(r.acct) : ""}</div><div style="margin-top:4px">${payPill(alloc[r.id])}</div></div>
       <span class="num neg">−${RM(r.amount)}</span>${del("cardTx", r.id)}</li>`
-      : `<li><div class="grow"><div>${esc(r.cat)}${r.note ? ` <span class="muted small">· ${esc(r.note)}</span>` : ""}</div><div class="small muted">${fmtD(r.date)}${r.acct ? " " + acctTag(r.acct) : ""}${isBill(r) ? (txPay === "tunai" ? " · bayar bil kad (ditolak dari tunai)" : " · bayar bil kad (tidak dikira dalam Keluar)") : ""}</div></div>
+      : `<li><div class="grow"><div>${catBtn("tx", r)}${r.note ? ` <span class="muted small">· ${esc(r.note)}</span>` : ""}</div><div class="small muted">${fmtD(r.date)}${r.acct ? " " + acctTag(r.acct) : ""}${isBill(r) ? (txPay === "tunai" ? " · bayar bil kad (ditolak dari tunai)" : " · bayar bil kad (tidak dikira dalam Keluar)") : ""}</div></div>
       <span class="num ${r.type === "in" ? "pos" : isBill(r) ? "muted" : "neg"}">${r.type === "in" ? "+" : "−"}${RM(r.amount)}</span>${del("tx", r.id)}</li>`,
       r => !r._card && r.type === "in" ? r.amount : 0, r => r._card || (r.type === "out" && (txPay === "tunai" || !isBill(r))) ? r.amount : 0)}</ul>` : `<p class="empty">${txMonth ? "Tiada transaksi untuk " + fmtYM(txMonth) : "Belum ada transaksi"}.</p>`}
     <form class="add" data-form="tx">
@@ -2468,7 +2473,7 @@ function vKad() {
       ${monthSelect("cardmonth", cardMonth, S.cardTx.map(t => t.date))}
     </div>
     <div class="grid2" style="margin-top:8px">${stat("Belanja " + (cardMonth ? fmtYM(cardMonth) : "semua bulan"), RM(mSpend), "neg")}${stat("Dibayar", RM(mPaid), "pos")}</div>
-    ${rows.length ? `<ul class="list" style="margin-top:8px">${withMonthHeads(rows, !cardMonth, r => `<li><div class="grow"><div>${esc(r.cat)}${r.note ? ` <span class="muted small">· ${esc(r.note)}</span>` : ""}</div><div class="small muted">${fmtD(r.date)} · ${esc(cname(r.cardId))}</div>${r.type !== "bayar" ? `<div style="margin-top:4px">${payPill(allocAll[r.id])}</div>` : ""}</div>
+    ${rows.length ? `<ul class="list" style="margin-top:8px">${withMonthHeads(rows, !cardMonth, r => `<li><div class="grow"><div>${r.type === "belanja" ? catBtn("cardTx", r) : esc(r.cat)}${r.note ? ` <span class="muted small">· ${esc(r.note)}</span>` : ""}</div><div class="small muted">${fmtD(r.date)} · ${esc(cname(r.cardId))}</div>${r.type !== "bayar" ? `<div style="margin-top:4px">${payPill(allocAll[r.id])}</div>` : ""}</div>
       <span class="num ${r.type === "bayar" ? "pos" : r.type === "awal" ? "" : "neg"}">${r.type === "bayar" ? "−" : "+"}${RM(r.amount)}</span>${del("cardTx", r.id)}</li>`)}</ul>` : `<p class="empty">${cardMonth ? "Tiada rekod untuk " + fmtYM(cardMonth) : "Belum ada rekod"}.</p>`}
   </section>` : ""}`;
 }
@@ -3061,6 +3066,80 @@ function quickCats(type) {
   for (const c of [...S.budgets.map(b => b.cat), ...top, "Makan", "Minyak", "Barang dapur", "Bil", "Lain-lain"]) { const k = catKey(c); if (c && !seen.has(k)) { seen.add(k); out.push(String(c).trim()); } }
   return out.slice(0, 10);
 }
+/* ---------- tukar kategori transaksi (tekan nama kategori dalam senarai) ---------- */
+const catBtn = (list, r) => `<button type="button" class="catbtn${catKey(r.cat) === "lain-lain" ? " other" : ""}" data-act="editcat" data-list="${list}" data-id="${esc(r.id)}" title="Tukar kategori">${esc(r.cat || "Lain-lain")} <span aria-hidden="true">✎</span></button>`;
+let C = null; // { list, id, cat, all }
+function catChoices(type) {
+  if (type === "in") return quickCats("in");
+  const freq = {};
+  for (const t of [...S.tx.filter(t => t.type === "out"), ...S.cardTx.filter(t => t.type === "belanja")]) { const k = String(t.cat || "").trim(); if (k && k !== "Kad kredit") freq[k] = (freq[k] || 0) + 1; }
+  const seen = new Set(), out = [];
+  for (const c of [...S.budgets.map(b => b.cat), ...Object.entries(freq).sort((a, b) => b[1] - a[1]).map(x => x[0]), "Makan", "Minyak", "Barang dapur", "Bil", "Pengangkutan", "Kesihatan", "Belian dalam talian", "Sedekah", "Lain-lain"]) {
+    const k = catKey(c); if (c && !seen.has(k)) { seen.add(k); out.push(String(c).trim()); }
+  }
+  return out.slice(0, 24);
+}
+const catRec = () => C && (S[C.list] || []).find(x => x.id === C.id);
+const sameShop = r => r && r.mkey ? [...S.tx, ...S.cardTx].filter(x => x.mkey === r.mkey && x.id !== r.id && (x.type === r.type || (r.type === "belanja" && x.type === "out") || (r.type === "out" && x.type === "belanja"))) : [];
+function openCat(list, id) {
+  const r = (S[list] || []).find(x => x.id === id); if (!r) return;
+  C = { list, id, cat: catKey(r.cat) === "lain-lain" ? "" : String(r.cat), all: true }; renderCat();
+  if (!C.cat) setTimeout(() => { const i = document.querySelector("#catForm [name=ccat]"); if (i && matchMedia("(pointer:fine)").matches) i.focus(); }, 60);
+}
+function closeCat() { C = null; const sh = document.getElementById("sheet"); sh.hidden = true; sh.innerHTML = ""; }
+function renderCat() {
+  const sh = document.getElementById("sheet"), r = catRec(); if (!r) return closeCat();
+  const budVal = (sh.querySelector("[name=cbud]") || {}).value || "";
+  const isIn = r.type === "in", others = sameShop(r), hasBud = S.budgets.some(b => catKey(b.cat) === catKey(C.cat));
+  const budCats = new Set(S.budgets.map(b => catKey(b.cat)));
+  sh.innerHTML = `<div class="panel" role="dialog" aria-modal="true" aria-label="Tukar kategori">
+    <div class="grab"></div>
+    <div class="qhead"><h2>Tukar kategori</h2><button type="button" data-c="close" aria-label="Tutup">✕</button></div>
+    <form id="catForm"><div class="qbody">
+      <div class="catinfo"><div class="grow"><div data-noi18n>${esc(r.note || "—")}</div><div class="small muted">${fmtD(r.date)}${r.acct ? " " + acctTag(r.acct) : ""}</div></div><b class="num ${isIn ? "pos" : "neg"}">${isIn ? "+" : "−"}${RM(r.amount)}</b></div>
+      <div class="small muted" style="margin-top:12px">Pilih kategori sedia ada · ★ = ada bajet</div>
+      <div class="chips">${catChoices(isIn ? "in" : "out").map(c => `<button type="button" data-c="cat" data-v="${esc(c)}" aria-pressed="${catKey(c) === catKey(C.cat)}">${budCats.has(catKey(c)) ? "★ " : ""}${esc(c)}</button>`).join("")}</div>
+      <label style="margin-top:10px">Atau taip kategori baru<input name="ccat" list="cats" value="${esc(C.cat)}" placeholder="cth. Sedekah, Parking, Duit kerja" autocomplete="off"></label>
+      ${!isIn && !hasBud ? `<label>Bajet bulanan untuk kategori ini (RM) — pilihan<input name="cbud" type="number" inputmode="decimal" min="0" step="0.01" value="${esc(budVal)}" placeholder="kosongkan jika tiada bajet"></label>` : !isIn ? `<p class="small muted" style="margin:6px 0 0">★ Kategori ini sudah ada bajet — belanja akan dikira dalam bajet tersebut.</p>` : ""}
+      ${others.length ? `<label style="display:flex;gap:8px;align-items:center;margin-top:10px;color:var(--ink)"><input type="checkbox" name="call" ${C.all ? "checked" : ""} style="width:20px"> Tukar juga ${others.length} transaksi lain dari kedai yang sama</label>` : ""}
+      <p class="small muted" style="margin:8px 0 0">Upload statement akan datang akan ingat kategori ini untuk kedai yang sama.</p>
+      </div>
+      <div class="row qfoot"><button type="button" data-c="close" style="flex:1">Batal</button><button class="primary" style="flex:2">Simpan</button></div>
+    </form>
+  </div>`;
+  sh.hidden = false;
+}
+document.addEventListener("click", e => {
+  if (!C) return;
+  const sh = document.getElementById("sheet");
+  if (e.target === sh) return closeCat();
+  const b = e.target.closest("[data-c]"); if (!b) return;
+  if (b.dataset.c === "close") return closeCat();
+  const f = document.getElementById("catForm"); if (f.call) C.all = f.call.checked;
+  if (b.dataset.c === "cat") { C.cat = b.dataset.v; renderCat(); }
+});
+document.addEventListener("input", e => {
+  if (!C || e.target.name !== "ccat") return;
+  const was = S.budgets.some(b => catKey(b.cat) === catKey(C.cat)); C.cat = e.target.value;
+  const f = document.getElementById("catForm"); if (f.call) C.all = f.call.checked;
+  if (was !== S.budgets.some(b => catKey(b.cat) === catKey(C.cat))) { const pos = e.target.selectionStart; renderCat(); const i = document.querySelector("#catForm [name=ccat]"); i.focus(); i.setSelectionRange(pos, pos); }
+  else document.querySelectorAll("#catForm [data-c=cat]").forEach(x => x.setAttribute("aria-pressed", catKey(x.dataset.v) === catKey(C.cat)));
+});
+document.addEventListener("submit", e => {
+  if (e.target.id !== "catForm") return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  const f = e.target, r = catRec(), cat = String(f.ccat.value || "").trim().replace(/\s+/g, " ");
+  if (!r || !cat) return toast("Isi nama kategori");
+  const snap = JSON.stringify(S);
+  const recs = [r, ...(f.call && f.call.checked ? sameShop(r) : [])];
+  for (const x of recs) x.cat = cat;
+  const bud = f.cbud ? num(f.cbud.value) : 0;
+  if (bud > 0 && !S.budgets.some(b => catKey(b.cat) === catKey(cat))) S.budgets.push({ id: uid(), cat, amount: bud });
+  closeCat(); commit();
+  toastUndo(trS("Kategori ditukar ke {c}", true).replace("{c}", cat) + (recs.length > 1 ? " (" + recs.length + ")" : "") + (bud > 0 ? " · " + trS("bajet", true) + " " + RM(bud) : ""), () => { S = normalize(JSON.parse(snap)); commit(); });
+}, true);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && C) closeCat(); });
+
 let Q = null; // keadaan butang pantas
 function openQuick(type = "out") {
   Q = { type, cat: "", via: "", date: ymd(today()) };
@@ -3335,6 +3414,7 @@ document.addEventListener("click", e => {
       break;
     }
     case "pdf": exportPDF(); break;
+    case "editcat": openCat(b.dataset.list, b.dataset.id); break;
     case "wk": {
       const k = b.dataset.key, open = b.getAttribute("aria-expanded") !== "true"; WK[k] = open; saveWK();
       b.setAttribute("aria-expanded", open); b.querySelector(".wkc").textContent = open ? "▾" : "▸";
