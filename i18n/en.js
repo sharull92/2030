@@ -3,6 +3,14 @@
 // Nama kategori, nama kad & nota pengguna sengaja TIDAK diterjemah.
 window.I18N_EN = {
 exact: {
+    "Tukar gambar": "Change photo",
+    "Upload gambar profil": "Upload profile photo",
+    "Buang gambar": "Remove photo",
+    "Tukar gambar profil": "Change profile photo",
+    "Pilih fail gambar": "Choose an image file",
+    "Gambar profil disimpan": "Profile photo saved",
+    "Gambar tidak dapat dibaca — cuba fail JPG/PNG lain": "Could not read the image — try another JPG/PNG file",
+    "Gambar profil dibuang": "Profile photo removed",
     "Tukar kategori": "Change category",
     "Pilih kategori sedia ada · ★ = ada bajet": "Pick an existing category · ★ = has budget",
     "Atau taip kategori baru": "Or type a new category",

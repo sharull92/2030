@@ -209,8 +209,14 @@ nav.tabs button.up i{width:56px;height:56px;border-radius:18px;background:var(--
 nav.tabs button.up svg{width:26px;height:26px}
 nav.tabs button.up[aria-current="page"] i{background:var(--primary);color:var(--on-primary);outline:3px solid var(--primary-soft)}
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:2px 0 14px}
-.top .hi{font-size:14px;color:var(--muted);min-width:0}
-.top .hi b{display:block;font-size:22px;line-height:28px;color:var(--ink);font-weight:800}
+.top .hi{font-size:14px;color:var(--muted);min-width:0;flex:1 1 auto}
+.top .hi b{display:block;font-size:22px;line-height:28px;color:var(--ink);font-weight:800;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.top .hi .small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top > .row{flex:none;flex-wrap:nowrap}
+.avatar.pic{background-size:cover;background-position:center;color:transparent}
+label.avatar{cursor:pointer;position:relative}
+label.avatar .cam{position:absolute;right:-3px;bottom:-3px;width:20px;height:20px;border-radius:50%;background:var(--primary);color:#fff;display:grid;place-items:center;font-size:11px;box-shadow:0 0 0 2px var(--surface)}
+.top .avatar{width:52px;height:52px;min-height:52px}
 .avatar{width:42px;height:42px;min-height:42px;flex:none;border-radius:50%;padding:0;background:var(--primary-soft);color:var(--primary);box-shadow:none;display:grid;place-items:center;font-weight:800;font-size:17px}
 .hero2{background:var(--primary);color:var(--on-primary);border-radius:22px;padding:18px;margin:0 0 14px}
 .hero2 small{opacity:.85;font-size:13px;display:block}
@@ -2885,14 +2891,14 @@ function vUtama() {
   const ys = yearSummary(S, y, t, curP);
   const days = Math.max(0, Math.ceil((END - t) / 86400000));
   const p = PLAN_YEARS.find(x => x.y === t.getFullYear());
-  const name = S.settings.name || (sbUser ? sbUser.email : cachedUser()).split("@")[0];
+  const name = S.settings.name || String(sbUser ? sbUser.email : cachedUser()).split("@")[0];
   const ws = weekStatus(S, t), okN = ws.filter(w => w.ok).length;
   const r = periodRange(S, curP);
   const rest = vRingkasan().replace(/^\s*<section class="card hero">[\s\S]*?<\/section>/, "");
   return `<header class="top">
-    <div class="avatar" aria-hidden="true">${esc((name[0] || "P").toUpperCase())}</div>
+    ${avatarHTML(name, false)}
     <div class="hi"><div class="small muted">Selamat datang</div><b>${esc(name)}</b></div>
-    <div class="small muted" style="text-align:right">${days.toLocaleString(LOC())} hari<br>hingga 2030</div>
+    <div class="small muted" style="text-align:right;flex:none;white-space:nowrap">${days.toLocaleString(LOC())} hari<br>hingga 2030</div>
   </header>
   <section class="hero2">
     <div class="small" style="opacity:.85">Baki tunai · ${fmtYM(curP)}</div>
@@ -2922,14 +2928,34 @@ function vPelanTab() {
   const body = st.cur === "simpanan" ? vKewangan(["gold", "emergency"]) : st.cur === "niaga" ? vNiaga() : vPelan();
   return `<h1>Pelan</h1>${st.html}${body}`;
 }
+// Gambar profil: dikecilkan ke 192×192 JPEG (≈10 KB) dan disimpan dalam S.settings.photo (disegerak antara telefon).
+function avatarHTML(name, editable) {
+  const ph = S.settings.photo, letter = esc((String(name || "P")[0] || "P").toUpperCase());
+  const inner = ph ? "" : letter, st = ph ? ` style="background-image:url('${esc(ph)}')"` : "";
+  return editable
+    ? `<label class="avatar${ph ? " pic" : ""}"${st} title="Tukar gambar profil" aria-label="Tukar gambar profil">${inner}<span class="cam" aria-hidden="true">📷</span><input id="avatarFile" type="file" accept="image/*" hidden></label>`
+    : `<div class="avatar${ph ? " pic" : ""}"${st} aria-hidden="true">${inner}</div>`;
+}
+async function setAvatar(file) {
+  if (!/^image\//.test(file.type || "image/")) return toast("Pilih fail gambar");
+  try {
+    const url = URL.createObjectURL(file);
+    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
+    const n = 192, c = document.createElement("canvas"); c.width = c.height = n;
+    const side = Math.min(img.naturalWidth, img.naturalHeight);
+    c.getContext("2d").drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, n, n);
+    URL.revokeObjectURL(url);
+    S.settings.photo = c.toDataURL("image/jpeg", 0.82); commit(); toast("Gambar profil disimpan");
+  } catch { toast("Gambar tidak dapat dibaca — cuba fail JPG/PNG lain"); }
+}
 function vSaya() {
   const email = sbUser ? sbUser.email : cachedUser();
   return `<header class="top">
-    <div class="avatar" aria-hidden="true">${esc((email[0] || "P").toUpperCase())}</div>
-    <div class="hi"><b>${esc(S.settings.name || email)}</b><div class="small muted">${esc(email)}${sbUser ? "" : " · luar talian"}</div></div>
+    ${avatarHTML(S.settings.name || email, true)}
+    <div class="hi"><b>${esc(S.settings.name || email.split("@")[0])}</b><div class="small muted">${esc(email)}${sbUser ? "" : " · luar talian"}</div></div>
     ${prefButtons(false)}
   </header>
-  <div class="row" style="margin:0 0 12px"><button data-act="logout">Log keluar</button></div>
+  <div class="row" style="margin:0 0 12px"><button data-act="logout">Log keluar</button><button class="ghost sm" data-act="avatarpick">${S.settings.photo ? "Tukar gambar" : "Upload gambar profil"}</button>${S.settings.photo ? `<button class="ghost sm" data-act="avatardel">Buang gambar</button>` : ""}</div>
   ${vKewangan(["reports", "incomes"])}
   ${vTetapan()}`;
 }
@@ -3480,6 +3506,8 @@ document.addEventListener("click", e => {
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); break;
     }
     case "restore": document.getElementById("restoreFile").click(); break;
+    case "avatarpick": { const i = document.getElementById("avatarFile"); if (i) i.click(); break; }
+    case "avatardel": { const old = S.settings.photo; delete S.settings.photo; commit(); toastUndo("Gambar profil dibuang", () => { S.settings.photo = old; commit(); }); break; }
     case "sync": syncNow(); break;
     case "rmmember": if (confirm(trS("Buang " + b.dataset.email + " daripada pelan ini?", true))) removeMember(b.dataset.email); break;
     case "leaveplan": if (confirm(trS("Keluar dari pelan dikongsi? Anda akan guna salinan sendiri selepas ini.", true))) leavePlan(); break;
@@ -3523,6 +3551,7 @@ document.addEventListener("change", e => {
     }).catch(() => toast("Fail sandaran tidak sah")).finally(() => { el.value = ""; });
     return;
   }
+  if (el.id === "avatarFile" && el.files[0]) { setAvatar(el.files[0]); el.value = ""; return; }
   if (el.id === "stFile" && el.files.length) { readStatements([...el.files]); el.value = ""; return; }
   const act = el.dataset.act; if (!act) return;
   if (act === "upinc" && UP) { UP.files[num(el.dataset.f)].items[num(el.dataset.i)].include = el.checked; render(); }
