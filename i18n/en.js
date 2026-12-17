@@ -3,6 +3,15 @@
 // Nama kategori, nama kad & nota pengguna sengaja TIDAK diterjemah.
 window.I18N_EN = {
 exact: {
+    "Reset rekod kewangan: padam semua transaksi, rekod kad kredit dan sejarah upload — untuk upload semula statement dari awal. Pelan, tetapan, kad, komitmen, hutang, bajet dan simpanan emas/ASB/Tabung Haji dikekalkan.": "Reset financial records: delete all transactions, credit card records and upload history — to re-upload statements from the start. Plan, settings, cards, commitments, debts, budgets and gold/ASB/Tabung Haji savings are kept.",
+    "Reset rekod kewangan": "Reset financial records",
+    "Pulihkan rekod sebelum reset": "Restore records from before reset",
+    "Padam {n} transaksi dan rekod kad kredit, serta sejarah upload? Pelan, tetapan, kad, komitmen, hutang, bajet dan simpanan dikekalkan.": "Delete {n} transactions and credit card records, plus upload history? Plan, settings, cards, commitments, debts, budgets and savings are kept.",
+    "Data di awan dan telefon lain yang log masuk dengan akaun ini juga akan direset. Teruskan?": "Cloud data and other phones logged in with this account will also be reset. Continue?",
+    "Rekod kewangan direset. Sila upload statement semula.": "Financial records reset. Please upload your statements again.",
+    "Pulihkan semua transaksi seperti sebelum reset? Transaksi yang ditambah selepas reset akan digabungkan (bukan dipadam).": "Restore all transactions from before the reset? Transactions added after the reset will be merged (not deleted).",
+    "Rekod sebelum reset dipulihkan": "Records from before the reset restored",
+    "salinan sebelum reset rekod kewangan": "copy before financial records reset",
     "Padam upload ini dan {n} transaksinya?": "Delete this upload and its {n} transactions?",
     "{n} transaksi dipadam": "{n} transactions deleted",
     "Padam upload ini": "Delete this upload",

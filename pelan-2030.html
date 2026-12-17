@@ -1347,6 +1347,17 @@ function uploadRecords(S, u) {
   const pick = t => String(t.id).startsWith("st-") && t.acct === u.src && (!u.from || (t.date >= u.from && t.date <= u.to));
   return u.card ? { tx: [], cardTx: S.cardTx.filter(t => pick(t) && (!u.cardId || t.cardId === u.cardId)) } : { tx: S.tx.filter(pick), cardTx: [] };
 }
+// Reset rekod kewangan: kosongkan transaksi, rekod kad (kecuali baki awal jika dipilih) & sejarah upload.
+// Pelan, tetapan, kad, komitmen, hutang, bajet, pendapatan & simpanan (emas/ASB/TH) dikekalkan.
+function resetFinance(S, keepOpening = true) {
+  const o = JSON.parse(JSON.stringify(S));
+  o.tx = [];
+  o.cardTx = keepOpening ? o.cardTx.filter(t => t.type === "awal") : [];
+  o.uploads = [];
+  o.paid = {};
+  for (const [k, v] of Object.entries(o.trash || {})) if (v && (v.list === "tx" || v.list === "cardTx")) delete o.trash[k];
+  return o;
+}
 // Status upload minggu ini (minggu bermula Isnin).
 function weekStart(today) { const d = new Date(today.getFullYear(), today.getMonth(), today.getDate()); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d; }
 function weekStatus(S, today) {
@@ -2660,6 +2671,7 @@ async function scanLost() {
   lostScanning = true; render();
   const snaps = [];
   try { const b = localStorage.getItem(KEY + ":sandaran-sebelum-kongsi"); if (b) snaps.push({ label: "salinan telefon ini sebelum log masuk", data: JSON.parse(b) }); } catch {}
+  try { const b = localStorage.getItem(KEY + ":sandaran-sebelum-reset"); if (b) snaps.push({ label: "salinan sebelum reset rekod kewangan", data: JSON.parse(b) }); } catch {}
   if (sb && sbUser) {
     try { const { data } = await sb.from("plans").select("data").eq("user_id", sbUser.id).maybeSingle(); if (data && data.data) snaps.push({ label: "salinan awan lama", data: data.data }); } catch {}
     if (plan) {
@@ -2758,6 +2770,8 @@ function vTetapan() {
   </section>
   <section class="card">
     <h2>Zon bahaya</h2>
+    <p class="small muted" style="margin:0 0 8px">Reset rekod kewangan: padam semua transaksi, rekod kad kredit dan sejarah upload — untuk upload semula statement dari awal. Pelan, tetapan, kad, komitmen, hutang, bajet dan simpanan emas/ASB/Tabung Haji dikekalkan.</p>
+    <div class="row" style="margin-bottom:12px"><button class="danger" data-act="resetfin">Reset rekod kewangan</button>${(() => { try { return localStorage.getItem(KEY + ":sandaran-sebelum-reset") ? `<button data-act="undoreset">Pulihkan rekod sebelum reset</button>` : ""; } catch { return ""; } })()}</div>
     <button class="danger" data-act="wipe">Padam semua data</button>
   </section>
   <p class="small muted" style="text-align:center">Pelan 2030 · skema v${S.v}</p>`;
@@ -3331,6 +3345,25 @@ document.addEventListener("click", e => {
     case "ics": downloadICS(); break;
     case "install": if (installEvt) { installEvt.prompt(); installEvt.userChoice.finally(() => { installEvt = null; render(); }); } break;
     case "logout": try { localStorage.removeItem(USER_KEY); } catch {} (sb ? sb.auth.signOut() : Promise.resolve()).then(() => { sbUser = null; plan = null; members = []; if (channel) { sb.removeChannel(channel); channel = null; } setSync(""); render(); toast("Telah log keluar. Data kekal dalam peranti ini."); }); break;
+    case "resetfin": {
+      const n = S.tx.length + S.cardTx.filter(t => t.type !== "awal").length;
+      if (!confirm(trS("Padam {n} transaksi dan rekod kad kredit, serta sejarah upload? Pelan, tetapan, kad, komitmen, hutang, bajet dan simpanan dikekalkan.", true).replace("{n}", n))) break;
+      if (sbUser && !confirm(trS("Data di awan dan telefon lain yang log masuk dengan akaun ini juga akan direset. Teruskan?", true))) break;
+      const snap = JSON.stringify(S);
+      try { localStorage.setItem(KEY + ":sandaran-sebelum-reset", snap); } catch {}
+      S = normalize(resetFinance(S)); commit();
+      toastUndo(trS("Rekod kewangan direset. Sila upload statement semula.", true), () => { S = normalize(JSON.parse(snap)); commit(); });
+      break;
+    }
+    case "undoreset": {
+      let b = null; try { b = JSON.parse(localStorage.getItem(KEY + ":sandaran-sebelum-reset") || "null"); } catch {}
+      if (!b || !confirm(trS("Pulihkan semua transaksi seperti sebelum reset? Transaksi yang ditambah selepas reset akan digabungkan (bukan dipadam).", true))) break;
+      const have = new Set([...S.tx, ...S.cardTx].map(t => t.id));
+      S.tx.push(...(b.tx || []).filter(t => !have.has(t.id))); S.cardTx.push(...(b.cardTx || []).filter(t => !have.has(t.id)));
+      const hu = new Set(S.uploads.map(u => u.id)); S.uploads.push(...(b.uploads || []).filter(u => !hu.has(u.id)));
+      try { localStorage.removeItem(KEY + ":sandaran-sebelum-reset"); } catch {}
+      commit(); toast("Rekod sebelum reset dipulihkan"); break;
+    }
     case "wipe": if (confirm(trS(sbUser ? "Padam SEMUA data, termasuk di awan (semua ahli pelan dikongsi akan terkesan)? Tindakan ini tidak boleh diundur." : "Padam SEMUA data? Tindakan ini tidak boleh diundur.", true)) && confirm(trS("Pasti? Muat turun sandaran dahulu jika perlu.", true))) { const snap = JSON.parse(JSON.stringify(S)); S = normalize(null); commit(); toastUndo("Semua data dipadam", () => { S = normalize(snap); commit(); toast("Semua data dipulihkan"); }); } break;
   }
 });

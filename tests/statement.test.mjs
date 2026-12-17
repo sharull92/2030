@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 
 const html = readFileSync(new URL("../pelan-2030.html", import.meta.url), "utf8");
 const src = html.split("// @logic-start")[1].split("// @logic-end")[0];
-const L = new Function(src.replace(/^.*\n/, "") + "\nreturn { normalize, parseStatement, planStatementImport, stRecord, stSource, weekStatus, stKey, stLayout, pdfRows, cardCalc, uploadRecords };")();
+const L = new Function(src.replace(/^.*\n/, "") + "\nreturn { normalize, parseStatement, planStatementImport, stRecord, stSource, weekStatus, stKey, stLayout, pdfRows, cardCalc, uploadRecords, resetFinance };")();
 const T = new Date(2026, 11, 17);
 const brief = p => p.rows.map(r => [r.date, r.type, r.amount, r.transfer ? "T" : ""].join(" ").trim());
 
@@ -217,4 +217,13 @@ test("rekod statement lama (id lain, parser lama) → 'mungkin'; padam upload ik
   assert.deepEqual(L.planStatementImport(S, p).map(x => x.status), ["mungkin", "baru"], "akaun lain tidak dikira pendua");
   assert.deepEqual(L.uploadRecords(S, { src: "cimb", from: "2026-12-01", to: "2026-12-31" }).tx.map(t => t.id), ["st-lama"]);
   assert.deepEqual(L.uploadRecords(S, { src: "cimb", ids: ["st-lain"] }).tx.map(t => t.id), ["st-lain"]);
+});
+
+test("resetFinance: kosongkan tx/cardTx/uploads, kekal baki awal kad & data lain", () => {
+  const S = L.normalize({ tx: [{ id: "a", date: "2026-01-01", type: "out", amount: 5 }], cardTx: [{ id: "o", cardId: "k", type: "awal", amount: 100 }, { id: "b", cardId: "k", type: "belanja", amount: 9 }],
+    uploads: [{ id: "u" }], cards: [{ id: "k", name: "K" }], budgets: [{ id: "x", cat: "Makan", amount: 300 }], paid: { "c:2026-12": true },
+    trash: { t1: { list: "tx", item: { id: "t1" } }, g1: { list: "goals", item: { id: "g1" } } } });
+  const R = L.resetFinance(S);
+  assert.deepEqual([R.tx.length, R.cardTx.map(t => t.id), R.uploads.length, R.cards.length, R.budgets.length, Object.keys(R.trash)], [0, ["o"], 0, 1, 1, ["g1"]]);
+  assert.equal(S.tx.length, 1, "data asal tidak diubah");
 });
