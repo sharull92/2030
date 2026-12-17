@@ -289,7 +289,7 @@ body.locked{padding-bottom:0}
 <script>
 // @logic-start — fungsi tulen (diuji dalam tests/calc.test.mjs)
 const DEFAULTS = () => ({
-  v: 9,
+  v: 10,
   updatedAt: 0,
   settings: { name: "", targetPassive: 3000, emergencyMonths: 6, notify: false, notifyDays: 3 },
   savings: 0,
@@ -338,6 +338,11 @@ function normalize(d) {
   if (o.v < 8) o.v = 8;
   // v8 → v9: upload statement mingguan (uploads); tx/cardTx boleh ada { acct, mkey } (pilihan)
   if (o.v < 9) o.v = 9;
+  // v9 → v10: kategori "Tol" diasingkan dari "Pengangkutan" (RFID / tol / Smart TAG)
+  if (o.v < 10) {
+    for (const t of [...o.tx, ...o.cardTx]) if (t && t.cat === "Pengangkutan" && CAT_TOL.test((t.note || "") + " " + (t.mkey || ""))) t.cat = "Tol";
+    o.v = 10;
+  }
   o.updatedAt = Number(o.updatedAt) || 0;
   return o;
 }
@@ -716,7 +721,9 @@ const fmtYMx = k => { const B = ["Jan","Feb","Mac","Apr","Mei","Jun","Jul","Ogo"
 
 // Bajet: kategori dipadankan tanpa kira huruf besar/kecil & ruang. Belanja = definisi sama dengan ringkasan
 // (tx Keluar kecuali "Kad kredit" + belanja kad).
-const catKey = c => String(c || "Lain-lain").trim().replace(/\s+/g, " ").toLowerCase();
+// Nama kategori sama maksud (cth. bajet "PETROL" = kategori auto "Minyak"; "TOLL" = "Tol") dikira satu kategori.
+const CAT_SYN = [[/^(minyak|minyak kereta|petrol|fuel|bahan api|gasoline)$/, "minyak"], [/^(tol|toll|tolls|rfid|tol\/rfid|toll\/rfid)$/, "tol"]];
+const catKey = c => { const k = String(c || "Lain-lain").trim().replace(/\s+/g, " ").toLowerCase(); for (const [re, v] of CAT_SYN) if (re.test(k)) return v; return k; };
 // mode: "" = semua, "tunai" = tx Keluar bukan belian kad, "kad" = belanja kad (cardTx + tx isCardTx).
 function spendByCat(S, m, mode) {
   const out = {};
@@ -848,12 +855,14 @@ function nextReview(S, today) {
 const N_ABAI = /(\bOTP\b|\bTAC\b|kod pengesahan|verification code|promo|cashback|dapatkan|jom |win |menang|offer|tawaran|voucher|baucar|reload|top[ -]?up|tambah nilai|own account|akaun sendiri|antara akaun|balance is|baki anda ialah|statement|penyata|reminder|peringatan|due date|tarikh akhir|failed|gagal|unsuccessful|tidak berjaya|declined|ditolak|pending|log ?in|log masuk|new device|peranti baru)/i;
 const N_MASUK = /(you(?:'ve| have)? received|received (?:a |an )?(?:payment|transfer|fund|duitnow|money)|money in|duit masuk|wang masuk|has been credited|been credited|credited (?:to|into)|incoming (?:fund|transfer|payment)|transferred to you|sent you|diterima|dikreditkan|anda terima|terima(?:an)? (?:wang|duit|pindahan|bayaran)|refund(?:ed)?|bayaran balik)/i;
 const N_KELUAR = /(you(?:'ve| have)? (?:spent|paid|sent|transferred)|spent|paid to|payment (?:of|to|made|successful)|successful payment|pembayaran (?:berjaya|sebanyak|kepada)|bayaran (?:berjaya|kepada)|purchase|pembelian|transaction of|transaksi (?:sebanyak|di)|charged|debited|didebitkan|duitnow (?:transfer|qr)? ?(?:of|sebanyak)? ?RM[\d.,\s]+ to|transfer(?:red)? (?:of )?RM[\d.,\s]+ to|withdrawal|pengeluaran|money out|duit keluar|wang keluar)/i;
+const CAT_TOL = /rfid|\btoll?\b|smart ?tag|\belite\s*-|touch.?n.?go toll|plaza tol/i;
 const N_KATEGORI = [
-  [/petronas|shell|petron|\bbhp\b|bhpetrol|caltex|esso|minyak|fuel/i, "Minyak"],
+  [/petronas|shell|petron|\bbhp\b|bhpetrol|caltex|esso|setel|minyak|petrol|fuel/i, "Minyak"],
+  [CAT_TOL, "Tol"],
   [/mydin|lotus|aeon|giant|speedmart|99 ?speed|fresh ?mart|fresca|grocer|tesco|econsave|jaya grocer|village grocer|nsk|hero market|cold storage|kk super|7-?eleven|family ?mart|pasar|grocer/i, "Barang dapur"],
   [/mcd|mcdonald|kfc|marry ?brown|starbucks|zus|tealive|chagee|secret recipe|domino|pizza|subway|mamak|restoran|restaurant|nasi(?!onal)|kopi|cafe|warung|bakery|cake|ayam gepuk|catering|ikea.?food|kedai makan|foodpanda|grab ?food|shopee ?food|food/i, "Makan"],
   [/\btnb\b|tenaga|syabas|air selangor|ranhill|indah water|unifi|time ?internet|maxis|celcom|digi|u ?mobile|yes ?4g|astro|\btm\b|bil\b|bill/i, "Bil"],
-  [/rfid|\btoll?\b|smart ?tag|\belite\s*-|grab(?! ?food)|\bgocar\b|airasia ride|maxim|touch.?n.?go toll|plus|tol|parking|parkir|rapid ?kl|ktm|lrt|mrt|myrapid/i, "Pengangkutan"],
+  [/grab(?! ?food)|\bgocar\b|airasia ride|maxim|\bplus\b|parking|parkir|rapid ?kl|ktm|lrt|mrt|myrapid/i, "Pengangkutan"],
   [/shopee|lazada|tiktok shop|temu|zalora|amazon/i, "Belian dalam talian"],
   [/klinik|clinic|farmasi|pharmacy|guardian|watson'?s|caring|hospital/i, "Kesihatan"]
 ];
@@ -1303,6 +1312,10 @@ function parseStatement(lines, today = new Date()) {
 const stKey = s => String(s || "").toUpperCase().replace(/[^A-Z ]+/g, " ").replace(/\b(DUITNOW|QR|POS|PURCHASE|PAYMENT|SALE|DEBIT|CREDIT|CARD|TRF|TRANSFER|IBG|FPX|SDN|BHD|THE|TO|FR|FROM)\b/g, " ").replace(/\s+/g, " ").trim().split(" ").slice(0, 3).join(" ");
 // Kategori: (1) sama dengan transaksi statement lama yang sama kedai, (2) kata kunci, (3) lalai.
 function stCat(S, r, card) {
+  const c = stCat0(S, r, card), b = (S.budgets || []).find(x => catKey(x.cat) === catKey(c));
+  return b ? String(b.cat).trim() : c;                                     // guna nama bajet pengguna (cth. "PETROL", "TOLL")
+}
+function stCat0(S, r, card) {
   if (r.bill) return "Kad kredit";
   if (r.type === "in" && !card) return /gaji|salary|payroll|upah|elaun|allowance/i.test(r.desc) ? "Gaji" : /refund|bayaran balik|reversal|cash ?back/i.test(r.desc) ? "Bayaran balik" : /hibah|profit|dividen|dividend|interest|faedah/i.test(r.desc) ? "Hibah/dividen" : "Duit masuk";
   if (r.type === "in" && card) return "Bayaran kad";

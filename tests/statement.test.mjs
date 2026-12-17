@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 
 const html = readFileSync(new URL("../pelan-2030.html", import.meta.url), "utf8");
 const src = html.split("// @logic-start")[1].split("// @logic-end")[0];
-const L = new Function(src.replace(/^.*\n/, "") + "\nreturn { normalize, parseStatement, planStatementImport, stRecord, stSource, weekStatus, stKey, stLayout, pdfRows, cardCalc, uploadRecords, resetFinance };")();
+const L = new Function(src.replace(/^.*\n/, "") + "\nreturn { normalize, parseStatement, planStatementImport, stRecord, stSource, weekStatus, stKey, stLayout, pdfRows, cardCalc, uploadRecords, resetFinance, stCat, budgetStatus, catKey };")();
 const T = new Date(2026, 11, 17);
 const brief = p => p.rows.map(r => [r.date, r.type, r.amount, r.transfer ? "T" : ""].join(" ").trim());
 
@@ -178,7 +178,7 @@ test("pdfRows: teks diputar 90° (TNG landskap) dibaca ikut arah bacaan; bahagia
   assert.equal(p.src, "tng");
   assert.deepEqual(p.rows.map(r => [r.date, r.type, r.amount, r.transfer]), [["2026-11-18", "in", 2.71, true], ["2026-11-18", "out", 2.71, false], ["2026-11-19", "in", 5, false]]);
   assert.equal(p.rows[1].desc, "RFID Payment ELITE - USJ");
-  assert.equal(L.planStatementImport(L.normalize(null), p)[1].cat, "Pengangkutan");
+  assert.equal(L.planStatementImport(L.normalize(null), p)[1].cat, "Tol");
 });
 
 test("kad: '-RM' = belanja, tanpa tanda = bayaran; tambah nilai TNG = 'pindah' (hutang kad, bukan belanja)", () => {
@@ -226,4 +226,26 @@ test("resetFinance: kosongkan tx/cardTx/uploads, kekal baki awal kad & data lain
   const R = L.resetFinance(S);
   assert.deepEqual([R.tx.length, R.cardTx.map(t => t.id), R.uploads.length, R.cards.length, R.budgets.length, Object.keys(R.trash)], [0, ["o"], 0, 1, 1, ["g1"]]);
   assert.equal(S.tx.length, 1, "data asal tidak diubah");
+});
+
+test("kategori Tol/Minyak dikira dalam bajet bernama TOLL/PETROL; migrasi v10", () => {
+  const S = L.normalize({ v: 9, settings: { monthStart: 1 },
+    budgets: [{ id: "b1", cat: "PETROL", amount: 350 }, { id: "b2", cat: "TOLL", amount: 150 }],
+    tx: [
+      { id: "st-a", date: "2026-12-03", type: "out", cat: "Pengangkutan", amount: 2.5, note: "RFID Payment ELITE - Plaza Contoh · TNG", mkey: "rfid payment elite" },
+      { id: "st-b", date: "2026-12-04", type: "out", cat: "Pengangkutan", amount: 15, note: "Grab ride · TNG", mkey: "grab" },
+      { id: "m1", date: "2026-12-05", type: "out", cat: "Minyak", amount: 50, note: "" }
+    ],
+    cardTx: [{ id: "st-c", cardId: "k", date: "2026-12-06", type: "belanja", amount: 80, cat: "Minyak", note: "BHPETROL CONTOH" }] });
+  assert.equal(S.v, 10);
+  assert.equal(S.tx[0].cat, "Tol"); assert.equal(S.tx[1].cat, "Pengangkutan");
+  const r = L.budgetStatus(S, "2026-12");
+  assert.equal(r.rows.find(x => x.cat === "PETROL").spent, 130);
+  assert.equal(r.rows.find(x => x.cat === "TOLL").spent, 2.5);
+  assert.ok(!r.unbudgeted.some(x => /minyak|tol/i.test(x.cat)));
+  assert.equal(L.stCat(S, { type: "out", desc: "RFID PAYMENT SMART TAG CONTOH" }, false), "TOLL");
+  assert.equal(L.stCat(S, { type: "out", desc: "PETRON STESEN CONTOH" }, true), "PETROL");
+  assert.equal(L.stCat(S, { type: "out", desc: "SHELL CONTOH" }, true), "PETROL");
+  assert.equal(L.stCat({ ...S, budgets: [] }, { type: "out", desc: "RFID PAYMENT X" }, false), "Tol");
+  assert.equal(L.catKey("Petrol"), L.catKey("minyak"));
 });

@@ -25,6 +25,7 @@ Bahasa antara muka: **Bahasa Melayu**. Mata wang: **RM** (`ms-MY`).
   - Disahkan dengan PDF sebenar pengguna (17 Dis 2026; baki berjalan sepadan 100%): PBB simpanan & kad (Internet Banking "Transaction History"), Maybank (penyata bulanan, tarikh dd/mm/yy, tanda +/− di belakang), CIMB Clicks (tiada perkataan "CIMB" → dikesan dari "Account Details and Transaction History"; jumlah "MYR 30. 45"), TNG ("TNG WALLET TRANSACTION HISTORY", halaman diputar 90°). JANGAN commit PDF pengguna.
   - `pdfRows(items)` (logik tulen): teks diputar → koordinat arah bacaan; segmen dicantum jika jurang ≤12. `stLayout(pages)`: jurang sempadan G = min(jurang terbesar antara dua baris bertarikh); baris dengan jurang < G−0.5 dicantum menjadi satu transaksi (PBB/CIMB letak tarikh di tengah sel), lajur = segmen bertindih mendatar, disusun atas→bawah; "" = pemisah (tiada sambungan baris).
   - Parser: tarikh transaksi = tarikh lebih awal (pos vs transaksi; "Unposted" diabaikan); jumlah ber-"RM/MYR" diutamakan (USD diabaikan); kad: "-RM" = belanja, tanpa tanda = bayaran; `stHolder()` (perkataan sebelum BIN/BINTI) → pindahan ke/dari nama sendiri = `transfer`; bayaran kad ("CR CARD PYMT") = bil, bukan pindahan; TNG: bahagian "GO+ TRANSACTION" diabaikan, reload/cash out ke GO+ = pindahan; kad → tambah nilai e-wallet = cardTx jenis **"pindah"** (dikira dalam baki/hutang kad, bukan belanja — elak kira dua kali dengan belanja TNG).
+  - Kategori: "Tol" (`CAT_TOL`: RFID/toll/Smart TAG/ELITE -) diasingkan dari "Pengangkutan" (migrasi v10 tukar rekod lama). `catKey()` menyamakan sinonim `CAT_SYN` (minyak/petrol/fuel → "minyak"; tol/toll/rfid → "tol") → bajet "PETROL"/"TOLL" kira belanja kategori Minyak/Tol. `stCat()` pulangkan nama bajet pengguna jika sinonim sepadan.
   - Ujian: `tests/statement.test.mjs` (data rekaan).
 - Gaya: biru `--primary #2346D8`, fon Manrope, warna akaun `--tng/--pbb/--mbb/--cimb/--lain`, tag `.atag`.
 
@@ -50,7 +51,7 @@ Bahasa antara muka: **Bahasa Melayu**. Mata wang: **RM** (`ms-MY`).
 ## Model data (satu objek `S`)
 ```js
 {
-  v: 9,
+  v: 10,
   updatedAt: Number,   // ms, untuk penyegerakan awan (v2)
   settings: { name, targetPassive, emergencyMonths, notify, notifyDays, monthStart },
   savings: Number,

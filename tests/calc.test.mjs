@@ -73,7 +73,7 @@ test("normalize kekalkan data lama dan isi lalai", () => {
   assert.equal(o.gold.have, 5);
   assert.equal(o.gold.target, 30);
   assert.deepEqual(o.tx, []);
-  assert.equal(o.v, 9);
+  assert.equal(o.v, 10);
   assert.deepEqual(o.cards, []);
   assert.deepEqual(o.cardTx, []);
   assert.equal(o.updatedAt, 0);
@@ -119,7 +119,7 @@ test("upcoming: kad kredit dengan baki muncul, tanpa baki tidak", () => {
 
 test("normalize: data v2 dinaik taraf ke v3 tanpa hilang data", () => {
   const o = L.normalize({ v: 2, updatedAt: 5, incomes: [{ id: "a", amount: 1 }] });
-  assert.equal(o.v, 9);
+  assert.equal(o.v, 10);
   assert.equal(o.updatedAt, 5);
   assert.equal(o.incomes.length, 1);
 });
@@ -163,7 +163,7 @@ test("dana kecemasan: stage 1 ASB → stage 2 Tabung Haji", () => {
 
 test("migrasi v3 → v4: data ASB lama dikekalkan, tarikh stage 2 dibawa ke Tabung Haji", () => {
   const o = L.normalize({ v: 3, asb: { have: 7000, s1: 15000, s2: 30000, s1by: "2027-06", s2by: "2029-12" }, savings: 2000 });
-  assert.equal(o.v, 9);
+  assert.equal(o.v, 10);
   assert.equal(o.asb.have, 7000);
   assert.equal(o.asb.s1by, "2027-06");
   assert.equal(o.asb.s2, 30000);
@@ -319,7 +319,7 @@ test("tong sampah: padam → pulih (kad bersama rekodnya, langkah projek)", () =
 
 test("tong sampah: dibuang selepas 30 hari; data v4 dapat trash kosong", () => {
   const S = L.normalize({ v: 4, tx: [{ id: "a" }, { id: "b" }] });
-  assert.equal(S.v, 9); assert.deepEqual(S.trash, {});
+  assert.equal(S.v, 10); assert.deepEqual(S.trash, {});
   L.trashItem(S, "tx", "a", 0);
   L.trashItem(S, "tx", "b", 31 * 864e5);   // purge berlaku semasa padam kedua
   assert.deepEqual(Object.keys(S.trash), ["b"]);
@@ -397,7 +397,7 @@ test("rekod simpanan: jumlah = baki awal + rekod (emas gram 3 perpuluhan)", () =
       { id: "t1", kind: "th", dir: "in", date: "2026-11-03", amount: 50 },
       { id: "t2", kind: "th", dir: "out", date: "2026-11-04", amount: 20 }
     ] });
-  assert.equal(S.v, 9);
+  assert.equal(S.v, 10);
   assert.equal(L.goldHave(S), 3.275);            // 2 + 1.025 + 0.5 − 0.25
   assert.equal(L.asbHave(S), 8750.5);
   assert.equal(L.thHave(S), 1030);
@@ -454,7 +454,7 @@ test("bajet: belanja tunai + kad ikut kategori (tanpa kira huruf besar), bil kad
       { date: "2026-11-01", type: "in", cat: "Gaji", amount: 4782 }
     ],
     cardTx: [{ cardId: "k", date: "2026-11-03", type: "belanja", amount: 320, cat: "Minyak" }, { cardId: "k", date: "2026-11-01", type: "awal", amount: 5000, cat: "Baki awal" }] });
-  assert.equal(S.v, 9);
+  assert.equal(S.v, 10);
   const b = L.budgetStatus(S, "2026-11");
   const by = Object.fromEntries(b.rows.map(r => [r.cat, r]));
   assert.equal(by.Makan.spent, 550.5); assert.equal(by.Makan.level, "hampir"); assert.equal(by.Makan.left, 49.5);
@@ -477,7 +477,7 @@ test("Pelan Tindakan: susun ikut PDF — ganti templat lama belum selesai, kekal
       { id: "o2", year: 2026, area: "Kewangan", title: "Lengkapkan dana kecemasan 6 bulan", done: true },
       { id: "u1", year: 2027, area: "Peribadi", title: "Umrah bersama keluarga", done: false }
     ] });
-  assert.equal(S.v, 9); assert.equal(S.settings.targetSalary, 6000);
+  assert.equal(S.v, 10); assert.equal(S.settings.targetSalary, 6000);
   assert.equal(L.planApplied(S), false);
   let n = 0;
   const r = L.applyPlan(S, 0, () => "g" + (++n));
