@@ -8,7 +8,24 @@ Bahasa antara muka: **Bahasa Melayu**. Mata wang: **RM** (`ms-MY`).
 ## Fail
 - `pelan-2030.html` — app lengkap dalam satu fail (HTML + CSS + JS vanila, tiada build step). Buka terus dalam pelayar.
 
-## Ciri sedia ada (nav bawah: Ringkasan, Kewangan, Hutang/Kad, Pelan 2030, Lagi → Niaga & Tetapan; reka bentuk baru pengguna 5 Nov 2026 — guna token `--bg/--surface/--pos/--neg/--accent`)
+## Reka bentuk Dis 2026 (semasa) — log masuk wajib + upload statement mingguan
+- **Nav bawah:** `TABS` = Utama · Transaksi · **Upload** (butang tengah `.up`) · Pelan · Saya. Sub-tab `SUB` (localStorage `pelan2030:sub`) melalui `subTabs()` / `data-sub`:
+  - Transaksi = Senarai (`vKewangan(["tx"])` + carian `txQ` + cip akaun `txAcct` TNG/PBB/Maybank/CIMB/Kad/Manual), Kad & hutang (`vHutang`), Bajet.
+  - Pelan = Pelan 2030 (`vPelan`), Simpanan (`vKewangan(["gold","emergency"])`), Niaga.
+  - Saya = profil + Log keluar + `vKewangan(["reports","incomes"])` + `vTetapan`.
+  - `vKewangan(only)` dipecah ikut penanda `<!--§key-->` (reports, budget, incomes, tx, gold, emergency).
+  - `TAB_ALIAS` memetakan nama tab lama (ringkasan, kewangan, hutang, lagi, tetapan, niaga) — butang `data-tab` lama masih berfungsi.
+  - FAB ＋ hanya di tab Transaksi.
+- **Utama** (`vUtama`): sapaan, kotak biru `hero2` (baki tunai bulan semasa, Masuk/Keluar/Kad belum bayar dari `yearSummary`), kad "Statement minggu ini" (`weekStatus`, minggu bermula Isnin), kemudian `vRingkasan()` tanpa hero lama.
+- **Log masuk wajib:** `render()` papar `vLogin()` + `body.locked` jika `!authed()`. `authed()` = `sbUser` atau e-mel cache `localStorage["pelan2030:user"]` (ditulis dalam `onAuthStateChange`, dibuang semasa Log keluar / SIGNED_OUT) → selepas sekali log masuk app boleh guna luar talian. Tanpa internet kali pertama → mesej "Perlu sambungan internet" + Cuba lagi.
+- **Upload statement PDF** (`vUpload`): pdf.js `pdfjs-dist@3.11.174` dari jsDelivr (dimuat bila perlu). `pdfLines()` kumpul item teks ikut koordinat y → baris (jurang >12px = 3 ruang); `onPassword` minta kata laluan PDF. PDF tidak dihantar ke server.
+  - Logik tulen (dalam `@logic`): `stSource` (tng/pbb/mbb/cimb, kesan statement kad), `parseStatement(lines, today)` → `{src, card, rows, from, to}` (arah ikut baki berjalan → tanda +/−/CR/DR → kata kunci; pindahan/reload ditanda `transfer`), `stCat` (belajar dari `mkey` rekod lama, kemudian `N_KATEGORI`), `planStatementImport` (id tetap `st-<fnv>` → upload semula = "ada"; rekod manual jumlah sama ±1 hari = "mungkin"; pindahan tidak dimasukkan secara lalai), `stRecord` (akaun → `tx`, kad → `cardTx` bayar/belanja; medan `acct`, `mkey`), `weekStatus`.
+  - Pratonton ikut hari: tanda masuk/tidak, ubah kategori, tukar masuk/keluar, pilih kad (atau kad baru). Simpan → `S.uploads` + Undo.
+  - Parser masih generik (tiada contoh PDF sebenar lagi) — perhalusi bila pengguna hantar contoh; JANGAN commit PDF pengguna.
+  - Ujian: `tests/statement.test.mjs` (data rekaan).
+- Gaya: biru `--primary #2346D8`, fon Manrope, warna akaun `--tng/--pbb/--mbb/--cimb/--lain`, tag `.atag`.
+
+## Ciri sedia ada (sebelum Dis 2026 — kini diletakkan dalam tab baru di atas)
 1. **Ringkasan** — hero "cop passport" 2026–2030 + kiraan hari; **Ringkasan ikut tahun** (pilih tahun atau "Semua tahun" = `yearSummary(S, 0, …)`; `yearSummary`: pendapatan = transaksi "Masuk" sebenar SAHAJA (jangan campur pendapatan dirancang — pengguna nampak berganda); jika bulan semasa belum ada Masuk, pendapatan dirancang ditunjuk sebagai "dijangka" + "Dijangka hujung bulan"; duit keluar = tx keluar kecuali "Kad kredit" + belanja kad; komitmen bulan semasa belum "Dah bayar" → baki dijangka; pecahan ikut kategori; kotak **Baki tunai** = Masuk − tx Keluar yang bukan belian kad (termasuk bayaran bil kad "Kad kredit"), belanja kad belum bayar TIDAK ditolak; kotak **Guna kad kredit** = belanja `cardTx` + tx `isCardTx` (cth. baris akaun "Kad Kredit" dari import audit, ditanda `card: true`) dengan "Belum bayar sekarang" = jumlah baki semua kad), DSR (<40% sihat, 40–60% berhati-hati, >60% tinggi); campuran pendapatan aktif/sampingan/pasif; kemajuan sasaran pasif; peringatan tarikh bayar 14 hari (butang "Dah bayar" auto-rekod transaksi); graf trend: 6 atau 12 bulan terakhir atau Jan–Dis tahun dipilih (`trendMonths` + `monthFlow`: keluar termasuk belanja kad, kecuali bayaran bil kad), dengan jumlah tempoh (SVG inline); ringkasan emas & dana kecemasan; langkah seterusnya.
 2. **Kewangan** — **Bajet bulanan** (`budgetStatus`/`spendByCat`: kategori dipadan `catKey` tanpa kira huruf besar; belanja = tx Keluar kecuali "Kad kredit" + belanja kad; ≥80% hampir, >100% lebih; belanja tanpa bajet + butang tambah cepat; `budgetWarn` toast selepas rekod; kad ringkas di Ringkasan; bahagian dalam PDF & helaian Excel "Bajet"); **Laporan & eksport**: **Excel** (`excelSheets` data tulen → 5 helaian Ringkasan/Transaksi/Kad kredit/Simpanan/Komitmen & hutang; SheetJS `xlsx@0.18.5` dimuat dari jsDelivr hanya bila diklik; tarikh = tarikh Excel, RM `#,##0.00`, gram `0.000`; bulan dipilih atau semua data; luar talian → CSV transaksi dengan BOM); **PDF** (`monthReport` data tulen + `reportHTML` ke `#printArea`, `@media print` A4, `window.print()` → "Simpan sebagai PDF"; `document.title` = nama fail); sumber pendapatan; rekod transaksi ikut bulan atau "Semua bulan" (`monthSelect` + tajuk bulan `withMonthHeads`; sama untuk rekod kad); penapis cara bayar `txPay` Semua/Tunai/Kad kredit (kad = belanja `cardTx` + tx `isCardTx`; Tunai tolak bayaran bil kad → "Baki tunai" sama logik Ringkasan; Kad tunjuk "Belanja kad" + "Belum bayar" ikut `cardAlloc().owed`); **rekod simpanan sikit-sikit** untuk emas (beli/jual, gram 3 perpuluhan, harga dibayar) dan ASB/Tabung Haji (simpan/keluarkan) — jumlah = baki awal + rekod (`depTotal`, `goldHave`, `asbHave`, `thHave`; JANGAN baca `.have` terus); pilihan "Tolak dari baki duit" cipta tx Keluar berpaut `link: "dep:<id>"` (padam rekod → tx ikut ke tong sampah, Undo pulih kedua-dua); sasaran emas (gram); dana kecemasan berperingkat: Stage 1 ASB RM15,000 → Stage 2 Tabung Haji RM15,000 (`emergencyCalc`), % dihadkan per stage, tunjuk berapa bulan komitmen+hutang boleh ditampung (termasuk `savings` = simpanan tunai lain).
 3. **Hutang/Kad** — kad kredit (borang Transaksi ada "Bayar guna" Tunai/debit atau kad → belanja kad masuk `cardTx` dan dipapar dalam senarai Transaksi dengan 💳; status setiap belanja kad "Sudah bayar / Separa / Belum bayar" ikut `cardAlloc` (bayaran tutup belanja paling lama dahulu); `cardDueLine` + `nextDue` tunjuk baki belum bayar & tarikh akhir di Hutang/Kad dan kad "Kad kredit" di Ringkasan; bayaran bil kad (tx kategori "Kad kredit") dipapar tetapi tidak dikira dalam Keluar; had, baki, % penggunaan <30% sihat, belanja bulan ikut kategori, bayaran minimum ≈5%/RM50, rekod belanja & bayaran; bayaran kad juga direkod dalam `tx`); komitmen bulanan (tarikh bayar); hutang disusun ikut faedah tertinggi (avalanche) dengan anggaran tarikh selesai.
@@ -30,7 +47,7 @@ Bahasa antara muka: **Bahasa Melayu**. Mata wang: **RM** (`ms-MY`).
 ## Model data (satu objek `S`)
 ```js
 {
-  v: 8,
+  v: 9,
   updatedAt: Number,   // ms, untuk penyegerakan awan (v2)
   settings: { name, targetPassive, emergencyMonths, notify, notifyDays, monthStart },
   savings: Number,
@@ -45,6 +62,7 @@ Bahasa antara muka: **Bahasa Melayu**. Mata wang: **RM** (`ms-MY`).
   cards:       [{ id, name, limit, dueDay, rate }],                       // v3
   cardTx:      [{ id, cardId, date, type: "belanja"|"bayar"|"awal", amount, cat, note }],  // v3
   budgets:     [{ id, cat, amount }],   // v7: bajet bulanan berulang ikut kategori
+  uploads:     [{ id, src, card, cardId, file, at, from, to, n }],  // v9: sejarah upload statement; tx/cardTx boleh ada { acct, mkey }
   deposits:    [{ id, kind: "emas"|"asb"|"th", dir: "in"|"out", date, amount, grams?, note }],  // v6: rekod simpanan
   trash:       { "<id>": { list, item, at, cardTx?, ventureId?, index? } },  // v5: tong sampah 30 hari
   paid:        { "<itemId>:<YYYY-MM>": true },   // peringatan yang sudah dibayar
