@@ -1632,8 +1632,6 @@ async function syncNow() {
   try {
     do { syncAgain = false; await syncOnce(); } while (syncAgain);
     setSync("Disegerak " + jam());
-    setTimeout(importIncoming, 0);
-    setTimeout(importNotif, 0);
   } catch (e) {
     const m = String((e && e.message) || e);
     setSync(/shared_plans|relation|schema cache/i.test(m) ? "Jadual Supabase belum dikemas kini — jalankan supabase/schema.sql" : "Gagal segerak: " + m);
@@ -1645,12 +1643,11 @@ function afterAttach() {
   channel = sb.channel("pelan-" + plan.id)
     .on("postgres_changes", { event: "UPDATE", schema: "public", table: "shared_plans", filter: "id=eq." + plan.id },
       ev => { if (ev.new && ev.new.version !== plan.version) syncNow(); })
-    .on("postgres_changes", { event: "INSERT", schema: "public", table: "incoming", filter: "plan_id=eq." + plan.id }, () => importIncoming())
-    .on("postgres_changes", { event: "INSERT", schema: "public", table: "notif_inbox", filter: "plan_id=eq." + plan.id }, () => importNotif())
     .subscribe();
   loadMembers();
-  loadEmailToken();
-  loadNotifLog();
+  // Auto catat dari e-mel / notifikasi telefon dihentikan (Dis 2026 — diganti upload statement mingguan):
+  // batalkan kod sambungan supaya skrip Gmail / MacroDroid lama tidak boleh menghantar data lagi.
+  sb.from("plan_tokens").delete().eq("plan_id", plan.id).then(() => {}, () => {});
 }
 
 /* ---------- auto catat duit masuk dari e-mel ---------- */
@@ -2745,8 +2742,6 @@ function vTetapan() {
     <p class="small muted" style="margin:6px 0 0">Tekan ▾ di sebelah tajuk mana-mana bahagian untuk menyembunyikannya.</p>
   </section>
   ${vCloud()}
-  ${vEmailAuto()}
-  ${vNotifAuto()}
   <section class="card">
     <h2>Profil</h2>
     <form class="add" data-form="settings">

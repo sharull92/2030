@@ -103,12 +103,14 @@ Bahasa antara muka: **Bahasa Melayu**. Mata wang: **RM** (`ms-MY`).
 - Butang terapung ＋ (`#fab`) di semua tab → panel SKRIN PENUH `#sheet` (tajuk + ✕, `.qbody` boleh skrol jika skrin kecil, `.qfoot` Batal/Simpan sentiasa di bawah, cip kategori berbilang baris) (`openQuick`/`renderQuick`, keadaan `Q`): Keluar/Masuk, jumlah (papan kekunci nombor, fokus automatik), cip kategori (`quickCats`: bajet + paling kerap 90 hari + lalai), cara bayar (Tunai/kad), nota, tarikh. Simpan guna `recordTx()` — fungsi yang sama dengan borang Kewangan.
 - Pintasan manifest (tekan lama ikon app): `?tambah=keluar` / `?tambah=masuk` buka sheet terus.
 
-## Auto catat duit masuk dari e-mel
+## Auto catat duit masuk dari e-mel — DIHENTIKAN (Dis 2026)
+- Kad Tetapan dibuang; app tidak lagi import `incoming`/`notif_inbox`; `afterAttach()` padam `plan_tokens` pelan supaya skrip lama ditolak. Kod & fail dikekalkan untuk rujukan.
 - `google-apps-script/duit-masuk.gs`: skrip Google Apps Script dalam akaun Gmail pengguna; semak e-mel bank setiap 5 minit (`pasang()` cipta trigger), `kesanDuitMasuk()` kesan notifikasi masuk & jumlah (abaikan baki, bayaran keluar, TAC, belian kad, penyata). Panggil RPC `add_incoming(token, …)` (anon + kunci awam). Ujian: `tests/emel.test.mjs`.
 - App (Tetapan → "Auto catat duit masuk"): `makeEmailToken` (48 hex, jadual `plan_tokens`), `copyEmailScript` (fetch fail .gs, isi `__URL__`/`__KEY__`/`__TOKEN__`), `revokeEmailToken`. `importIncoming()` selepas segerak & Realtime INSERT `incoming` → tx Masuk id tetap `inc-<id>` (tiada berganda antara telefon), kategori "Gaji" jika nota ada gaji/salary, lain "Duit masuk"; tanda `imported`.
 - Supabase: `plan_tokens`, `incoming` (unik `plan_id,msg_id`), fungsi `add_incoming`/`check_token` (security definer). Token hanya boleh menambah, tidak membaca.
 
-## Auto catat dari notifikasi telefon (Android)
+## Auto catat dari notifikasi telefon (Android) — DIHENTIKAN (Dis 2026)
+- Kad Tetapan dibuang; app tidak lagi import `incoming`/`notif_inbox`; `afterAttach()` padam `plan_tokens` pelan supaya skrip lama ditolak. Kod & fail dikekalkan untuk rujukan.
 - MacroDroid (Notifikasi Diterima → Permintaan HTTP POST text/plain) → `api/notif.js` (fungsi Vercel; hanya terima URL `*.supabase.co`; `?t=token&u=url&k=kunci awam`) → RPC `add_notif(token, text, app)` → jadual `notif_inbox` (teks mentah; pendua dalam minit sama ditolak).
 - App: `importNotif()` (selepas segerak & Realtime INSERT) → `kesanTransaksi()` (logik tulen: masuk/keluar, jumlah, kedai, teka kategori `N_KATEGORI`; abaikan OTP/promo/reload/baki/gagal/akaun sendiri) → tx id `ntf-<id>`; `isDupAuto()` elak pendua dengan e-mel (`inc-`) — jenis+jumlah+tarikh sama dari sumber lain. Tanda `processed` + `result` (dicatat/pendua/abaikan); log 8 terkini di Tetapan; "Hantar ujian" hantar teks bukan transaksi.
 - Token sama dengan auto e-mel (`plan_tokens`). iPhone tidak benarkan baca notifikasi app lain.
