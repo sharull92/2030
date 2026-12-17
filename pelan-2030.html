@@ -289,7 +289,7 @@ body.locked{padding-bottom:0}
 <script>
 // @logic-start — fungsi tulen (diuji dalam tests/calc.test.mjs)
 const DEFAULTS = () => ({
-  v: 10,
+  v: 11,
   updatedAt: 0,
   settings: { name: "", targetPassive: 3000, emergencyMonths: 6, notify: false, notifyDays: 3 },
   savings: 0,
@@ -342,6 +342,14 @@ function normalize(d) {
   if (o.v < 10) {
     for (const t of [...o.tx, ...o.cardTx]) if (t && t.cat === "Pengangkutan" && CAT_TOL.test((t.note || "") + " " + (t.mkey || ""))) t.cat = "Tol";
     o.v = 10;
+  }
+  // v10 → v11: rekod statement "Lain-lain" dikategori semula ikut kata kunci baharu (cth. CTX = Minyak, TikTok = Belian dalam talian)
+  if (o.v < 11) {
+    for (const t of [...o.tx, ...o.cardTx]) if (t && String(t.id).startsWith("st-") && t.cat === "Lain-lain" && t.type !== "in" && t.type !== "bayar") {
+      const d = String(t.note || "").replace(/\s·\s[^·]*$/, "");
+      const hit = N_KATEGORI.find(([re]) => re.test(d)); if (hit) t.cat = hit[1];
+    }
+    o.v = 11;
   }
   o.updatedAt = Number(o.updatedAt) || 0;
   return o;
@@ -857,13 +865,13 @@ const N_MASUK = /(you(?:'ve| have)? received|received (?:a |an )?(?:payment|tran
 const N_KELUAR = /(you(?:'ve| have)? (?:spent|paid|sent|transferred)|spent|paid to|payment (?:of|to|made|successful)|successful payment|pembayaran (?:berjaya|sebanyak|kepada)|bayaran (?:berjaya|kepada)|purchase|pembelian|transaction of|transaksi (?:sebanyak|di)|charged|debited|didebitkan|duitnow (?:transfer|qr)? ?(?:of|sebanyak)? ?RM[\d.,\s]+ to|transfer(?:red)? (?:of )?RM[\d.,\s]+ to|withdrawal|pengeluaran|money out|duit keluar|wang keluar)/i;
 const CAT_TOL = /rfid|\btoll?\b|smart ?tag|\belite\s*-|touch.?n.?go toll|plaza tol/i;
 const N_KATEGORI = [
-  [/petronas|shell|petron|\bbhp\b|bhpetrol|caltex|esso|setel|minyak|petrol|fuel/i, "Minyak"],
+  [/petronas|shell|petron|\bbhp\b|bhpetrol|caltex|\bctx\b|esso|setel|minyak|petrol|fuel/i, "Minyak"],
   [CAT_TOL, "Tol"],
-  [/mydin|lotus|aeon|giant|speedmart|99 ?speed|fresh ?mart|fresca|grocer|tesco|econsave|jaya grocer|village grocer|nsk|hero market|cold storage|kk super|7-?eleven|family ?mart|pasar|grocer/i, "Barang dapur"],
+  [/mydin|lotus|aeon|giant|speedmart|99 ?speed|fresh ?mart|fresca|grocer|tesco|econsave|jaya grocer|village grocer|nsk|hero market|cold storage|kk super|kifarah|7-?eleven|family ?mart|pasar|grocer/i, "Barang dapur"],
   [/mcd|mcdonald|kfc|marry ?brown|starbucks|zus|tealive|chagee|secret recipe|domino|pizza|subway|mamak|restoran|restaurant|nasi(?!onal)|kopi|cafe|warung|bakery|cake|ayam gepuk|catering|ikea.?food|kedai makan|foodpanda|grab ?food|shopee ?food|food/i, "Makan"],
   [/\btnb\b|tenaga|syabas|air selangor|ranhill|indah water|unifi|time ?internet|maxis|celcom|digi|u ?mobile|yes ?4g|astro|\btm\b|bil\b|bill/i, "Bil"],
   [/grab(?! ?food)|\bgocar\b|airasia ride|maxim|\bplus\b|parking|parkir|rapid ?kl|ktm|lrt|mrt|myrapid/i, "Pengangkutan"],
-  [/shopee|lazada|tiktok shop|temu|zalora|amazon/i, "Belian dalam talian"],
+  [/shopee|lazada|tiktok|\btemu\b|zalora|amazon/i, "Belian dalam talian"],
   [/klinik|clinic|farmasi|pharmacy|guardian|watson'?s|caring|hospital/i, "Kesihatan"]
 ];
 function kesanTransaksi(teks) {
@@ -1320,7 +1328,7 @@ function stCat0(S, r, card) {
   if (r.type === "in" && !card) return /gaji|salary|payroll|upah|elaun|allowance/i.test(r.desc) ? "Gaji" : /refund|bayaran balik|reversal|cash ?back/i.test(r.desc) ? "Bayaran balik" : /hibah|profit|dividen|dividend|interest|faedah/i.test(r.desc) ? "Hibah/dividen" : "Duit masuk";
   if (r.type === "in" && card) return "Bayaran kad";
   const k = stKey(r.desc);
-  if (k) { const hit = [...S.tx, ...S.cardTx].filter(t => t.mkey === k && t.cat).pop(); if (hit) return hit.cat; }
+  if (k) { const hit = [...S.tx, ...S.cardTx].filter(t => t.mkey === k && t.cat).pop(); if (hit && catKey(hit.cat) !== "lain-lain") return hit.cat; }   // "Lain-lain" bukan pilihan pengguna → cuba kata kunci
   for (const [re, c] of N_KATEGORI) if (re.test(r.desc)) return c;
   if (/finance charge|late (payment )?(charge|fee)|caj|service tax|annual fee|yuran tahunan/i.test(r.desc)) return "Caj kad";
   if (/duitnow\s*qr|\bqr\b/i.test(r.desc)) return "Lain-lain";                    // bayaran QR kedai — pengguna pilih kategori, app ingat

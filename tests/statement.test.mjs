@@ -237,7 +237,7 @@ test("kategori Tol/Minyak dikira dalam bajet bernama TOLL/PETROL; migrasi v10", 
       { id: "m1", date: "2026-12-05", type: "out", cat: "Minyak", amount: 50, note: "" }
     ],
     cardTx: [{ id: "st-c", cardId: "k", date: "2026-12-06", type: "belanja", amount: 80, cat: "Minyak", note: "BHPETROL CONTOH" }] });
-  assert.equal(S.v, 10);
+  assert.equal(S.v, 11);
   assert.equal(S.tx[0].cat, "Tol"); assert.equal(S.tx[1].cat, "Pengangkutan");
   const r = L.budgetStatus(S, "2026-12");
   assert.equal(r.rows.find(x => x.cat === "PETROL").spent, 130);
@@ -248,4 +248,19 @@ test("kategori Tol/Minyak dikira dalam bajet bernama TOLL/PETROL; migrasi v10", 
   assert.equal(L.stCat(S, { type: "out", desc: "SHELL CONTOH" }, true), "PETROL");
   assert.equal(L.stCat({ ...S, budgets: [] }, { type: "out", desc: "RFID PAYMENT X" }, false), "Tol");
   assert.equal(L.catKey("Petrol"), L.catKey("minyak"));
+});
+
+test("v11: rekod Lain-lain dikategori semula (CTX = Minyak, TikTok = Belian dalam talian); kedai runcit = Barang dapur", () => {
+  const S = L.normalize({ v: 10, settings: { monthStart: 1 }, budgets: [{ id: "b", cat: "PETROL", amount: 350 }],
+    tx: [{ id: "st-x", date: "2026-11-26", type: "out", cat: "Lain-lain", amount: 10, note: "FPX PAYMENT TIKTOK PAYLATER · PBB", mkey: "fpx tiktok" },
+         { id: "st-q", date: "2026-11-26", type: "out", cat: "Lain-lain", amount: 3, note: "DuitNow QR KEDAI CONTOH · PBB", mkey: "duitnow qr kedai" }],
+    cardTx: [{ id: "st-y", cardId: "k", date: "2026-12-04", type: "belanja", amount: 69.65, cat: "Lain-lain", note: "CTX SH CONTOH SUBANG JAYA MYS", mkey: "ctx sh contoh" }] });
+  assert.equal(S.tx[0].cat, "Belian dalam talian"); assert.equal(S.tx[1].cat, "Lain-lain"); assert.equal(S.cardTx[0].cat, "Minyak");
+  assert.equal(L.budgetStatus(S, "2026-12").rows[0].spent, 69.65);
+  // rekod lama "Lain-lain" dengan mkey sama tidak menghalang kata kunci
+  assert.equal(L.stCat({ ...S, cardTx: [{ ...S.cardTx[0], cat: "Lain-lain" }] }, { type: "out", desc: "CTX SH CONTOH SUBANG JAYA MYS" }, true), "PETROL");
+  for (const d of ["SHARIFF GROCER CONTOH", "FRESCA MART CONTOH", "99 SPEEDMART-1 JOHOR", "JAYA GROCER CONTOH", "LOTUS'S CONTOH", "KIFARAH FRESH MART-CYB"])
+    assert.equal(L.stCat(L.normalize(null), { type: "out", desc: d }, true), "Barang dapur", d);
+  for (const d of ["Shopee MY Marketplace KualaLumpur", "TIKTOK SHOP CONTOH"])
+    assert.equal(L.stCat(L.normalize(null), { type: "out", desc: d }, true), "Belian dalam talian", d);
 });
